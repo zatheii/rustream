@@ -1,0 +1,20 @@
+[package]
+name = "rustream"
+version = "0.2.0"
+repository = "https://github.com/zatheii/rustream"
+edition = "2021"
+description = "A liquid glass Twitch viewer"
+
+[dependencies]
+tao = "0.38"
+wry = "0.58"
+serde_json = "1"
+webview2-com = "0.39"
+windows-core = "0.62"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Rustream</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/style.css">
+<script src="/state.js"></script>
+</head>
+<body>
+<div id="ambient" aria-hidden="true"><i></i><i></i></div>
+
+<header id="titlebar">
+  <span class="app-name">Rustream<span id="usage" title="Memory and CPU used by Rustream and its web engine together" hidden></span></span>
+  <div class="dots">
+    <button data-win="min" class="d-min" aria-label="Minimize"></button>
+    <button data-win="max" class="d-max" aria-label="Maximize"></button>
+    <button data-win="close" class="d-close" aria-label="Close"></button>
+  </div>
+</header>
+
+<main id="view" tabindex="-1"></main>
+
+<aside id="sidebar" class="glass" data-r="28">
+  <div class="side-head">
+    <h2>Rustream</h2>
+    <button id="collapse" class="icon-btn" aria-label="Collapse sidebar"></button>
+  </div>
+  <nav id="nav"></nav>
+  <div class="side-label"><span>Channels</span><button id="add" class="icon-btn" aria-label="Add a channel"></button></div>
+  <div id="side-list"></div>
+  <button id="nav-settings" class="nav-item"></button>
+</aside>
+
+<div id="topbar">
+  <div class="glass pill history" data-r="20">
+    <button id="back" class="icon-btn" aria-label="Back"></button>
+    <button id="fwd" class="icon-btn" aria-label="Forward"></button>
+  </div>
+  <form id="search" class="glass pill" data-r="20" role="search">
+    <span class="s-icon"></span>
+    <input id="q" autocomplete="off" spellcheck="false" placeholder="Search your channels or type any streamer's name" aria-label="Search or open a channel">
+  </form>
+  <div class="top-end">
+    <button id="update" class="glass pill" data-r="20" hidden></button>
+    <button id="refresh" class="glass pill round" data-r="20" aria-label="Refresh channels" title="Refresh channels"></button>
+    <button id="account" class="glass pill" data-r="20"></button>
+  </div>
+</div>
+<div id="suggest" class="pop" hidden></div>
+
+<div id="player">
+  <div class="mini-bar"><span id="mini-name" class="clip"></span><button id="mini-open" class="icon-btn" aria-label="Back to stream"></button><button id="mini-close" class="icon-btn" aria-label="Stop watching"></button></div>
+  <div id="tw"></div>
+</div>
+
+<section id="chat" class="glass" data-r="28" aria-label="Stream chat">
+  <div class="chat-head">
+    <h2>Chat</h2>
+    <button id="fs-exit" class="icon-btn" aria-label="Exit full screen" title="Exit full screen (Esc)"></button>
+    <button id="chat-mode" class="icon-btn"></button>
+    <button id="chat-close" class="icon-btn" aria-label="Hide chat"></button>
+  </div>
+  <div id="chat-body"></div>
+  <button id="chat-resume" hidden>Jump to newest</button>
+  <button id="chat-signin">Sign in to send messages</button>
+</section>
+
+<footer id="dock" class="glass" data-r="34"></footer>
+
+<div id="toast" role="status"></div>
+<div id="edges" aria-hidden="true"><b data-dir="n"></b><b data-dir="s"></b><b data-dir="e"></b><b data-dir="w"></b><b data-dir="ne"></b><b data-dir="nw"></b><b data-dir="se"></b><b data-dir="sw"></b></div>
+<svg id="lenses" width="0" height="0" aria-hidden="true"><defs></defs></svg>
+<script src="/app.js"></script>
+</body>
+</html>
