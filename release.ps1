@@ -24,4 +24,4 @@ Compress-Archive "$out\Rustream.exe" "$out\Rustream.zip" -Force
 "1. Open https://github.com/$repo/releases/new"
 "2. Tag and title: v$Version"
 "3. Drop in all three files: Rustream.exe, Rustream.exe.sig, Rustream.zip"
-"4. Publish release"
+"4. Publish release. GitHub then builds the Mac version and adds Rustream-mac.zip by itself, usually within 10 minutes"

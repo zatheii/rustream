@@ -442,7 +442,7 @@ const checkUpdate = () => { if (['checking', 'downloading'].includes(update.stat
 const installUpdate = () => { if (update.state === 'downloading') return; setUpdate({ state: 'downloading', version: update.version }); send('update-install'); };
 function aboutBox() {
   const status = UPDATE[update.state](), working = update.state === 'checking' || update.state === 'downloading';
-  return h('div.about', null, h('h2', null, 'About Rustream'),
+  return h('div.app-about', null, h('h2', null, 'About Rustream'),
     h('p.state', { role: 'status' }, 'Version ' + APP.version + (status && '  ·  ' + status)),
     APP.updates && (update.version
       ? h('button.btn.main', { 'data-key': 'update', disabled: working, class: working ? 'btn main busy' : 'btn main', onclick: installUpdate }, icon(working ? 'refresh' : 'down'), working ? 'Updating' : 'Update to ' + update.version)
@@ -451,7 +451,7 @@ function aboutBox() {
 }
 function setUpdate(next) {
   update = next;
-  $('.about')?.replaceWith(aboutBox());
+  $('.app-about')?.replaceWith(aboutBox());
   const b = $('#update'), working = update.state === 'downloading';
   b.hidden = !update.version; b.disabled = working; b.title = update.version ? 'Install version ' + update.version + ' and restart' : '';
   b.replaceChildren(icon('down'), h('span', null, working ? 'Updating' : 'Update'));
@@ -459,8 +459,8 @@ function setUpdate(next) {
 window.onUpdate = msg => {
   const wanted = update.version;                       // a failed download can be tried again
   setUpdate({ state: msg.state, text: msg.text, version: msg.version || (msg.state === 'error' ? wanted : undefined) });
-  if (msg.state === 'error' && wanted && !$('.about')) toast(msg.text);
-  if (msg.state === 'opened' && !$('.about')) toast('Your browser is downloading the update. Unzip it and drag Rustream into Applications');
+  if (msg.state === 'error' && wanted && !$('.app-about')) toast(msg.text);
+  if (msg.state === 'opened' && !$('.app-about')) toast('Your browser is downloading the update. Unzip it and drag Rustream into Applications');
 };
 function settings() {
   return h('div.page', null, h('h1', null, 'Settings'), h('div.set', null,

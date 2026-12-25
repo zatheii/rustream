@@ -10,6 +10,7 @@
     await sleep(6000);
     say('home: ' + all('#side-list .chan').length + ' channels, ' + all('#side-list .chan').filter(b => !b.innerText.includes('Offline')).length + ' live | meter ' + $('#usage').textContent);
     say('glass: ' + (getComputedStyle($('#sidebar')).backdropFilter || getComputedStyle($('#sidebar')).webkitBackdropFilter));
+    say('main stream has its Watch button: ' + !!all('.stage button').find(b => b.innerText.includes('Watch')) + ', about boxes on Home: ' + all('.app-about').length);
     await shot('1-home');
     const live = all('#side-list .chan').filter(b => !b.innerText.includes('Offline'))[0];
     say('open ' + live.title); live.click(); await sleep(35000);
@@ -22,7 +23,7 @@
     await sleep(1500); await shot('5-drops');
     live.isConnected ? live.click() : all('#side-list .chan')[0].click(); await sleep(3000); $('#chat-mode').click(); await sleep(12000); await shot('5b-twitch-chat-after-drops'); $('#chat-mode').click();
     $('#nav-settings').click(); await sleep(800);
-    for (const t of ['Appearance', 'About']) { all('.set-nav button').find(b => b.textContent === t).click(); await sleep(1500); if (t === 'About') { $('.about .btn').click(); await sleep(4000); say('about: ' + $('.about .state').textContent); } await shot('6-' + t); }
+    for (const t of ['Appearance', 'About']) { all('.set-nav button').find(b => b.textContent === t).click(); await sleep(1500); if (t === 'About') { $('.app-about .btn').click(); await sleep(4000); say('about: ' + $('.app-about .state').textContent); } await shot('6-' + t); }
     $('#mini-close').click(); await sleep(1000);
     send('auth-save', { data: '{"test":1}' }); await sleep(1500); window.onAuth = t => say('keychain gives back ' + t); send('auth-load'); await sleep(1500);
     send('auth-clear'); await sleep(1000); window.onAuth = t => say('after clearing ' + t); send('auth-load'); await sleep(1500);

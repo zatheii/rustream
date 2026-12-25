@@ -137,7 +137,7 @@ html[data-os=mac] :is(.dots,#edges){display:none}html[data-os=mac] #titlebar{pad
 #account.in{padding:3px}#account.in .avatar{width:34px;height:34px}
 #account:hover{color:var(--accent-t)}
 #update{padding:0 16px;gap:8px;font-weight:600;white-space:nowrap;color:var(--accent-t)}#update[hidden]{display:none}#update svg{width:17px;height:17px}
-.about{padding:6px 0 4px}.about h2{font-size:22px;margin-bottom:12px}.about p{color:var(--faint);font-size:14px;max-width:60ch}.about .state{color:var(--soft);font-size:15px;margin-bottom:14px}.about .btn{margin-bottom:18px}.about .btn:disabled{opacity:.6;pointer-events:none}.about .btn.busy svg{animation:spin 1s linear infinite}
+.app-about{padding:6px 0 4px}.app-about h2{font-size:22px;margin-bottom:12px}.app-about p{color:var(--faint);font-size:14px;max-width:60ch}.app-about .state{color:var(--soft);font-size:15px;margin-bottom:14px}.app-about .btn{margin-bottom:18px}.app-about .btn:disabled{opacity:.6;pointer-events:none}.app-about .btn.busy svg{animation:spin 1s linear infinite}
 .busy #refresh svg{animation:spin 1s linear infinite}
 @keyframes spin{to{transform:rotate(1turn)}}
 

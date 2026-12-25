@@ -13,6 +13,8 @@
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.entertainment</string>
   <key>NSHighResolutionCapable</key><true/>
+  <!-- Asked when Twitch's own pages look for devices, not by Rustream -->
+  <key>NSLocalNetworkUsageDescription</key><string>A page from Twitch asked for this. Rustream doesn't need it, so you can choose Don't Allow.</string>
   <!-- Rustream's own page comes from http://localhost -->
   <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 </dict>
