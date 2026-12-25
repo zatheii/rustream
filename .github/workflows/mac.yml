@@ -1,0 +1,38 @@
+# Builds the Mac version, tries it out, and adds it to a release once that is published.
+name: Mac
+on:
+  push:
+    branches: [mac]
+  release:
+    types: [published]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: sw_vers && bash mac/bundle.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: Rustream-mac, path: target/mac/Rustream-mac.zip, if-no-files-found: error }
+      - if: github.event_name != 'release'
+        run: bash mac/selftest.sh
+      - if: always() && github.event_name != 'release'
+        uses: actions/upload-artifact@v4
+        with: { name: selftest, path: target/selftest }
+  release:
+    if: github.event_name == 'release'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: Rustream-mac }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -qx Rustream-mac.zip; then echo "already there"; else gh release upload "$TAG" Rustream-mac.zip --repo "$GITHUB_REPOSITORY"; fi

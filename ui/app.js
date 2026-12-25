@@ -4,6 +4,7 @@
 const $ = s => document.querySelector(s);
 const root = document.documentElement, body = document.body;
 const send = (cmd, extra) => window.ipc?.postMessage(JSON.stringify({ cmd, ...extra }));
+const APP = window.APP || { version: '' };
 const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
 
 function h(tag, props, ...kids) {
@@ -399,7 +400,7 @@ const TABS = {
       onclick: e => { change('accent', c); press(e.currentTarget); } })))),
     ...(glassy() ? [
     toggle('glass', 'Transparent panels', 'Turn off for solid panels and lighter graphics use.'),
-    range('refraction', 'Edge refraction', 'How strongly panel edges bend what is behind them.', 0, 100, '%'),
+    ...(APP.mac ? [] : [range('refraction', 'Edge refraction', 'How strongly panel edges bend what is behind them.', 0, 100, '%')]),
     range('blur', 'Frost', 'How much panels blur what is behind them.', 2, 40, 'px'),
     range('tint', 'Panel opacity', '', 15, 85, '%'),
     toggle('ambient', 'Ambient background', 'Color the window from the stream you are on.'),
@@ -421,7 +422,7 @@ const TABS = {
     toggle('meter', 'Memory and CPU meter', 'Shows in the title bar what Rustream and its web engine use together.'),
     choice('refresh', 'Check who\'s live every', '', [[1, '1 min'], [2, '2 min'], [5, '5 min'], [10, '10 min']]),
     toggle('details', 'Stream details', 'Gets titles, categories, viewer counts and pictures from decapi.me, a third-party service. It is sent channel names only. Not used while you are signed in.'),
-    row('App data', 'Settings and your Twitch sign-in are stored beside the app.', h('button.btn', { onclick: () => send('data') }, 'Open folder')),
+    row('App data', APP.mac ? 'Settings are stored here. Your Twitch sign-in is in your Mac\'s keychain.' : 'Settings and your Twitch sign-in are stored beside the app.', h('button.btn', { onclick: () => send('data') }, 'Open folder')),
     row('Reset settings', 'Your saved channels are kept.', h('button.btn', { onclick: () => { Object.assign(S, DEFAULTS); save(); apply(); drawPage(true); toast('Settings reset'); } }, 'Reset')),
   ],
   About: () => [
@@ -431,11 +432,11 @@ const TABS = {
 };
 
 /* ---------- updates ---------- */
-const APP = window.APP || { version: '' };
 let update = { state: 'idle' };
 const UPDATE = {
   idle: () => '', checking: () => 'Checking for updates…', latest: () => 'Rustream is up to date',
   available: () => `Version ${update.version} is available`, downloading: () => `Downloading ${update.version}. Rustream will restart`, error: () => update.text,
+  opened: () => `Your browser is downloading ${update.version}. Unzip it and drag Rustream into Applications`,
 };
 const checkUpdate = () => { if (['checking', 'downloading'].includes(update.state)) return; setUpdate({ state: 'checking' }); send('update-check'); };
 const installUpdate = () => { if (update.state === 'downloading') return; setUpdate({ state: 'downloading', version: update.version }); send('update-install'); };
@@ -459,6 +460,7 @@ window.onUpdate = msg => {
   const wanted = update.version;                       // a failed download can be tried again
   setUpdate({ state: msg.state, text: msg.text, version: msg.version || (msg.state === 'error' ? wanted : undefined) });
   if (msg.state === 'error' && wanted && !$('.about')) toast(msg.text);
+  if (msg.state === 'opened' && !$('.about')) toast('Your browser is downloading the update. Unzip it and drag Rustream into Applications');
 };
 function settings() {
   return h('div.page', null, h('h1', null, 'Settings'), h('div.set', null,
@@ -1020,7 +1022,8 @@ function makeLens(el) {
 }
 function fitLens(l) {
   const w = l.el.offsetWidth, hh = l.el.offsetHeight; if (!w || !hh) return;
-  if (!glassy() || !S.glass || !S.refraction) { l.el.style.backdropFilter = ''; return; }
+  // Safari can't bend a backdrop
+  if (APP.mac || !glassy() || !S.glass || !S.refraction) { l.el.style.backdropFilter = ''; return; }
   if (w !== l.w || hh !== l.h) {
     l.w = w; l.h = hh;
     const k = w * hh > 60000 ? .5 : 1, cw = Math.ceil(w * k), ch = Math.ceil(hh * k);

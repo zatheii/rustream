@@ -1,0 +1,32 @@
+(async () => {
+  const send = (cmd, extra) => window.ipc.postMessage(JSON.stringify({ cmd, ...extra }));
+  const say = text => send('test', { text: String(text) }), sleep = ms => new Promise(r => setTimeout(r, ms));
+  const shot = async name => { send('test', { shot: name }); await sleep(1500); };
+  const $ = s => document.querySelector(s), all = s => [...document.querySelectorAll(s)];
+  addEventListener('error', e => say('ERROR ' + e.message + ' ' + e.lineno));
+  addEventListener('securitypolicyviolation', e => say('CSP ' + e.violatedDirective + ' ' + e.blockedURI));
+  try {
+    say(navigator.userAgent); say('app ' + JSON.stringify(APP) + ' os ' + document.documentElement.dataset.os);
+    await sleep(6000);
+    say('home: ' + all('#side-list .chan').length + ' channels, ' + all('#side-list .chan').filter(b => !b.innerText.includes('Offline')).length + ' live | meter ' + $('#usage').textContent);
+    say('glass: ' + (getComputedStyle($('#sidebar')).backdropFilter || getComputedStyle($('#sidebar')).webkitBackdropFilter));
+    await shot('1-home');
+    const live = all('#side-list .chan').filter(b => !b.innerText.includes('Offline'))[0];
+    say('open ' + live.title); live.click(); await sleep(35000);
+    say('watching | paused button: ' + $('#dock .mid').innerText.replace(/\s+/g, ' ') + ' | chat lines ' + all('#chat-body .msg').length + ' | meter ' + $('#usage').textContent);
+    await shot('2-watch');
+    $('#chat-mode').click(); await sleep(12000); await shot('3-twitch-chat'); $('#chat-mode').click();
+    $('#nav button').click(); await sleep(3000); await shot('4-mini');
+    all('#nav button').find(b => b.innerText.includes('Drops')).click(); await sleep(14000);
+    send('test', { drops: 'JSON.stringify([location.href, innerWidth, innerHeight, typeof window.ipc, document.cookie.split(";").length, document.body.innerText.replace(/\\s+/g," ").slice(0,140)])' });
+    await sleep(1500); await shot('5-drops');
+    $('#nav-settings').click(); await sleep(800);
+    for (const t of ['Appearance', 'About']) { all('.set-nav button').find(b => b.textContent === t).click(); await sleep(1500); if (t === 'About') { $('.about .btn').click(); await sleep(4000); say('about: ' + $('.about .state').textContent); } await shot('6-' + t); }
+    $('#mini-close').click(); await sleep(1000);
+    send('auth-save', { data: '{"test":1}' }); await sleep(1500); window.onAuth = t => say('keychain gives back ' + t); send('auth-load'); await sleep(1500);
+    send('auth-clear'); await sleep(1000); window.onAuth = t => say('after clearing ' + t); send('auth-load'); await sleep(1500);
+    send('fullscreen', { on: true }); await sleep(4000); say('full screen ' + innerWidth + 'x' + innerHeight + ' of ' + screen.width + 'x' + screen.height); send('fullscreen', { on: false }); await sleep(4000);
+    say('memory at the end ' + $('#usage').textContent);
+  } catch (e) { say('ERROR ' + e.stack); }
+  say('done');
+})();

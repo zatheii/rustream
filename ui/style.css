@@ -59,11 +59,11 @@ svg.i.fill{fill:currentColor;stroke:none}
 .no-ambient #ambient i,.flat #ambient i,.flat #ambient::after{display:none}
 
 /* liquid glass */
-.glass{position:relative;background:rgb(var(--glass)/var(--tint));backdrop-filter:blur(var(--blur)) saturate(1.5);box-shadow:0 12px 40px rgba(0,0,0,.28),inset 0 1px 14px rgb(var(--hi)/.06)}
+.glass{position:relative;background:rgb(var(--glass)/var(--tint));-webkit-backdrop-filter:blur(var(--blur)) saturate(1.5);backdrop-filter:blur(var(--blur)) saturate(1.5);box-shadow:0 12px 40px rgba(0,0,0,.28),inset 0 1px 14px rgb(var(--hi)/.06)}
 .glass::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;pointer-events:none;
   background:linear-gradient(150deg,var(--rim));
   mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
-.solid .glass,.flat .glass{backdrop-filter:none;background:var(--solid)}
+.solid .glass,.flat .glass{-webkit-backdrop-filter:none;backdrop-filter:none;background:var(--solid)}
 .flat .glass{box-shadow:none}.flat .glass::before{display:none}
 .pill{border-radius:calc(20px*var(--k));height:40px;display:flex;align-items:center}
 .icon-btn{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:var(--soft);flex:none;transition:background .15s,color .15s}
@@ -91,6 +91,8 @@ svg.i.fill{fill:currentColor;stroke:none}
 #edges [data-dir=ne]{inset:0 0 auto auto;width:10px;height:10px;cursor:ne-resize}#edges [data-dir=nw]{inset:0 auto auto 0;width:10px;height:10px;cursor:nw-resize}
 #edges [data-dir=se]{inset:auto 0 0 auto;width:10px;height:10px;cursor:se-resize}#edges [data-dir=sw]{inset:auto auto 0 0;width:10px;height:10px;cursor:sw-resize}
 .max #edges,.full #edges{display:none}
+/* The Mac draws its own window buttons, on the left */
+html[data-os=mac] :is(.dots,#edges){display:none}html[data-os=mac] #titlebar{padding-left:84px}
 
 /* sidebar */
 #sidebar{position:fixed;z-index:20;left:var(--gap);top:calc(var(--bar) + 3px);bottom:var(--gap);width:var(--side);border-radius:calc(28px*var(--k));padding:10px;display:flex;flex-direction:column}
@@ -239,7 +241,7 @@ section.block>h2{margin-bottom:14px}
 #chat-signin{margin:4px 12px 12px;height:42px;border-radius:calc(17px*var(--k));background:rgb(var(--hi)/.08);color:var(--soft);flex:none}
 #chat-signin:hover{background:var(--on);color:var(--text)}
 /* Chromium blurs frames nested in backdrop-filter, so Twitch's own chat gets a solid panel */
-.official-chat #chat{backdrop-filter:none!important;background:#18181b}
+.official-chat #chat{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;background:#18181b}
 .official-chat #chat-signin,.official-chat #chat-resume{display:none}
 
 /* dock */
@@ -376,8 +378,8 @@ html[data-design=daylight] .sw::after{background:#fff}
 html[data-design=daylight] .official-chat #chat{background:#fff}
 
 /* Arcade: square, thick outlines, hard shadows, and buttons that physically press */
-html[data-design=arcade] body{font-family:Bahnschrift,"Segoe UI",sans-serif}
-html[data-design=arcade] :is(h1,h2,.code){font-family:Bahnschrift,"Segoe UI",sans-serif;font-stretch:78%;font-weight:700;letter-spacing:.005em}
+html[data-design=arcade] body{font-family:Bahnschrift,"DIN Alternate","Segoe UI",sans-serif}
+html[data-design=arcade] :is(h1,h2,.code){font-family:Bahnschrift,"DIN Alternate","Segoe UI",sans-serif;font-stretch:78%;font-weight:700;letter-spacing:.005em}
 html[data-design=arcade] h1{font-size:42px}
 html[data-design=arcade] :is(.glass,.panel,.pop,.slide,.card .shot,.cat img,.empty){border:3px solid var(--line);box-shadow:5px 5px 0 var(--line)}
 html[data-design=arcade] #player{border:3px solid var(--line);box-shadow:6px 6px 0 var(--line)}

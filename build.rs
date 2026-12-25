@@ -2,6 +2,9 @@ use std::{env, path::Path, process::Command};
 
 fn main() {
     println!("cargo:rerun-if-changed=assets");
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
+        return;
+    }
     let out = env::var("OUT_DIR").unwrap();
     let res = Path::new(&out).join("app.res.o");
     let ok = Command::new("x86_64-w64-mingw32-windres")

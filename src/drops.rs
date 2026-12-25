@@ -6,10 +6,10 @@ use serde_json::{json, Value};
 use tao::{event_loop::EventLoopProxy, window::Window};
 use wry::{
     dpi::{LogicalPosition, LogicalSize},
-    NewWindowResponse, PageLoadEvent, Rect, WebView, WebViewBuilder, WebViewBuilderExtWindows, WebViewExtWindows,
+    NewWindowResponse, PageLoadEvent, Rect, WebView, WebViewBuilder,
 };
 
-use crate::shell_open;
+use crate::platform::{self, shell_open};
 
 /// Hides Twitch's menus once signed in, and hands channel links to Rustream's player.
 const SCRIPT: &str = include_str!("../ui/drops.js");
@@ -57,8 +57,7 @@ impl Drops {
         let page = msg["page"].as_str().unwrap_or("").to_string();
         let light = msg["light"].as_bool().unwrap_or(false);
         let (watch, loaded) = (proxy.clone(), proxy.clone());
-        let view = WebViewBuilder::new()
-            .with_environment(main.environment())
+        let view = platform::share(WebViewBuilder::new(), main)
             .with_bounds(bounds(msg))
             .with_visible(false)
             .with_focused(false)
@@ -68,10 +67,16 @@ impl Drops {
             .with_navigation_handler(move |url| {
                 if let Some(name) = channel(&url) {
                     let _ = watch.send_event(json!({ "cmd": "drops-watch", "name": name }));
-                } else if !is_twitch(&url) && url.starts_with("https://") {
+                    return false;
+                }
+                // The Mac also asks about frames inside the page, such as the login's robot check.
+                if is_twitch(&url) || cfg!(target_os = "macos") {
+                    return true;
+                }
+                if url.starts_with("https://") {
                     shell_open(&url);
                 }
-                is_twitch(&url)
+                false
             })
             .with_new_window_req_handler(|url, _| {
                 if is_login_window(&url) {
@@ -88,8 +93,13 @@ impl Drops {
                 }
             })
             .with_url(address(&page))
-            .build_as_child(window)?;
+            .build_as_child(&platform::parent(main, window))?;
         Ok(Self { view, page })
+    }
+
+    #[cfg(feature = "selftest")]
+    pub fn view(&self) -> &WebView {
+        &self.view
     }
 
     /// Follows the page's layout, and switches between progress and available drops.
