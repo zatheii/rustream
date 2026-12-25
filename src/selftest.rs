@@ -1,7 +1,7 @@
 //! Runs a script in Rustream's page and writes down what happens, for machines nobody is sitting at.
 //! Only in builds with the "selftest" feature, which releases never have.
 
-use std::{fs, io::Write, process::Command, thread, time::Duration};
+use std::{fs, io::Write, thread, time::Duration};
 
 use serde_json::{json, Value};
 use tao::event_loop::EventLoopProxy;
@@ -9,12 +9,13 @@ use wry::{http::Request, WebView};
 
 /// Lets the embedded Twitch frames report on themselves.
 pub const FRAMES: &str = r#"if (window.top !== window) setInterval(() => {
+  if (/twitch/.test(location.host)) document.cookie = 'rustreamtest=1; path=/; Secure; SameSite=None';
   const v = document.querySelector('video'), at = location.host + location.pathname;
-  window.webkit?.messageHandlers?.ipc?.postMessage(JSON.stringify({ cmd: 'test', frame: at, cookies: document.cookie.split(';').filter(Boolean).length,
-    video: v && [v.currentTime.toFixed(1), v.videoHeight, v.paused, v.readyState, v.error?.message || ''], text: (document.body?.innerText || '').replace(/\s+/g, ' ').slice(0, 160) }));
+  window.webkit?.messageHandlers?.ipc?.postMessage(JSON.stringify({ cmd: 'test', frame: at, cookies: document.cookie.split(';').filter(Boolean).map(c => c.split('=')[0].trim()).join(' ').slice(0, 120),
+    video: v && [v.currentTime.toFixed(1), v.videoHeight, v.paused, v.readyState, v.error?.message || ''], text: (document.body?.innerText || '').replace(/\s+/g, ' ').slice(0, 60) }));
 }, 5000);"#;
 
-fn log(text: &str) {
+pub fn log(text: &str) {
     let path = std::env::var("RUSTREAM_SELFTEST_LOG").unwrap_or_else(|_| "selftest.log".into());
     if let Ok(mut file) = fs::OpenOptions::new().create(true).append(true).open(path) {
         let _ = writeln!(file, "{text}");
@@ -46,8 +47,7 @@ pub fn handle(msg: &Value, main: &WebView, drops: Option<&WebView>) {
             None => log("drops: no view"),
         }
     } else if let Some(name) = msg["shot"].as_str() {
-        let ok = Command::new("/usr/sbin/screencapture").args(["-x", &format!("{name}.png")]).status().is_ok_and(|s| s.success());
-        log(&format!("shot {name}: {ok}"));
+        log(&format!("shot {name}")); // selftest.sh takes the picture: macOS doesn't let an app record the screen unasked
     } else if msg["frame"].is_string() {
         log(&format!("frame: {msg}"));
     } else {

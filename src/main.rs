@@ -151,7 +151,9 @@ fn main() {
         .build(&window)
         .unwrap_or_else(|e| fail(&format!("Rustream couldn't start its web view. On Windows it needs Microsoft's WebView2 Runtime, which comes with Windows 11.\n\n{e}")));
 
-    let _ = platform::let_twitch_frames_sign_in(&webview);
+    let _signs_in = platform::let_twitch_frames_sign_in(&webview);
+    #[cfg(feature = "selftest")]
+    selftest::log(&format!("frames may sign in: {}", format!("{:?}", _signs_in)));
     #[cfg(feature = "selftest")]
     selftest::start(update_proxy.clone());
 

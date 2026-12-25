@@ -1,2 +1,50 @@
-# rustream
-Rust built twitch app
+<div align="center">
+
+<img src="assets/icon.svg" width="96" alt="">
+
+# Rustream
+
+Watch Twitch in a clean, liquid glass desktop app, built with Rust.
+
+<a href="https://github.com/zatheii/rustream/releases/latest/download/Rustream.zip"><img src=".github/images/download-windows.svg" width="290" alt="Download for Windows"></a>
+&nbsp;
+<a href="https://github.com/zatheii/rustream/releases/latest/download/Rustream-mac.zip"><img src=".github/images/download-mac.svg" width="290" alt="Download for Mac"></a>
+
+[All versions](https://github.com/zatheii/rustream/releases)
+
+<img src="screenshots/home.png" alt="Rustream's home page with live channels">
+
+</div>
+
+## Install
+
+### Windows
+
+1. Download the zip, right-click it and choose **Extract All**.
+2. Put `Rustream.exe` in a folder of its own and open it. There is no installer.
+3. If Windows says "Windows protected your PC", click **More info**, then **Run anyway**.
+
+### Mac
+
+1. Download the zip, open it, and drag **Rustream** into **Applications**.
+2. Open it once. macOS will say it can't check the app. Click **Done**.
+3. Go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. You only do this once per version.
+
+The warnings appear because Rustream isn't signed with a paid Microsoft or Apple certificate.
+
+## What it does
+
+- Your followed channels, chat, a mini player and quality settings
+- A Drops page with your progress and the campaigns running now
+- Five designs: Liquid Glass, Classic, Midnight, Daylight and Arcade
+- Tells you when there is a new version. Windows installs it with one click; on a Mac it opens the download
+
+## Build it yourself
+
+Mac, with [Rust](https://rustup.rs) and Xcode's command line tools: `bash mac/bundle.sh`
+
+Windows: `build.ps1` expects Rust and [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) in a `.toolchain` folder.
+
+---
+
+Rustream is an unofficial viewer, independent of Twitch Interactive, Inc.

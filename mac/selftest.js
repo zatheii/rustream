@@ -1,7 +1,7 @@
 (async () => {
   const send = (cmd, extra) => window.ipc.postMessage(JSON.stringify({ cmd, ...extra }));
   const say = text => send('test', { text: String(text) }), sleep = ms => new Promise(r => setTimeout(r, ms));
-  const shot = async name => { send('test', { shot: name }); await sleep(1500); };
+  const shot = async name => { send('test', { shot: name }); await sleep(2500); };
   const $ = s => document.querySelector(s), all = s => [...document.querySelectorAll(s)];
   addEventListener('error', e => say('ERROR ' + e.message + ' ' + e.lineno));
   addEventListener('securitypolicyviolation', e => say('CSP ' + e.violatedDirective + ' ' + e.blockedURI));
@@ -17,9 +17,10 @@
     await shot('2-watch');
     $('#chat-mode').click(); await sleep(12000); await shot('3-twitch-chat'); $('#chat-mode').click();
     $('#nav button').click(); await sleep(3000); await shot('4-mini');
-    all('#nav button').find(b => b.innerText.includes('Drops')).click(); await sleep(14000);
+    all('#nav button')[3].click(); await sleep(14000);
     send('test', { drops: 'JSON.stringify([location.href, innerWidth, innerHeight, typeof window.ipc, document.cookie.split(";").length, document.body.innerText.replace(/\\s+/g," ").slice(0,140)])' });
     await sleep(1500); await shot('5-drops');
+    live.isConnected ? live.click() : all('#side-list .chan')[0].click(); await sleep(3000); $('#chat-mode').click(); await sleep(12000); await shot('5b-twitch-chat-after-drops'); $('#chat-mode').click();
     $('#nav-settings').click(); await sleep(800);
     for (const t of ['Appearance', 'About']) { all('.set-nav button').find(b => b.textContent === t).click(); await sleep(1500); if (t === 'About') { $('.about .btn').click(); await sleep(4000); say('about: ' + $('.about .state').textContent); } await shot('6-' + t); }
     $('#mini-close').click(); await sleep(1000);

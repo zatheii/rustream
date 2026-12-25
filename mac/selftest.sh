@@ -11,7 +11,11 @@ codesign --force --sign - "$out/Test.app"
 data="$HOME/Library/Application Support/Rustream"; mkdir -p "$data"; echo '{"settings":{"startMuted":true}}' > "$data/settings.json"
 cd "$out"
 open --env RUSTREAM_SELFTEST="$root/mac/selftest.js" --env RUSTREAM_SELFTEST_LOG="$out/log.txt" --env HOME="$HOME" "$out/Test.app"
-for i in $(seq 1 60); do sleep 5; grep -q '^done' log.txt 2>/dev/null && break; done
+for i in $(seq 1 1200); do
+  sleep 0.25
+  for name in $(sed -n 's/^shot //p' log.txt 2>/dev/null); do [ -e "$name.png" ] || screencapture -x "$name.png" || touch "$name.png"; done
+  grep -q '^done' log.txt 2>/dev/null && break
+done
 port=$(lsof -nP -iTCP -sTCP:LISTEN -a -c Rustream 2>/dev/null | sed -n 's/.*127.0.0.1:\([0-9]*\).*/\1/p' | head -1)
 echo "page server without its folder: $(curl -s -o /dev/null -w '%{http_code}' "http://localhost:$port/state.js")" >> log.txt
 echo "keychain: $(security find-generic-password -s Rustream >/dev/null 2>&1 && echo item || echo none)" >> log.txt
