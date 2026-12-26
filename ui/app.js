@@ -495,8 +495,17 @@ const TABS = {
   About: () => [
     aboutBox(),
     ...(APP.updates ? [toggle('autoUpdate', 'Check when Rustream opens', 'Asks GitHub for the newest version. Nothing is installed until you click Update.')] : []),
+    h('section.news', null, h('h3', null, 'What\'s new'), NEWS.map(([version, ...lines]) => h('div', null, h('b', null, version), h('ul', null, lines.map(l => h('li', null, l)))))),
   ],
 };
+// Newest first. release.ps1 refuses a version that isn't in here.
+const NEWS = [
+  ['0.5.1', 'What\'s new, here in About'],
+  ['0.5.0', 'Shortcuts that work in other apps and games', 'Volume per streamer', 'Quieter ads, and a notification when an ad is over', 'Turn the stream down while someone talks in Discord (Windows)', 'Drops alerts'],
+  ['0.4.0', 'Notifications when someone goes live', 'Send chat messages', 'Keeps running when closed', 'Uses less memory', 'Fixes for streams that stayed paused and for the full screen button'],
+  ['0.3.0', 'Rustream for Mac'],
+  ['0.2.0', 'Drops page', 'Updates from inside the app'],
+];
 
 /* ---------- updates ---------- */
 let update = { state: 'idle' };

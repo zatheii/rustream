@@ -8,6 +8,7 @@ $root = $PSScriptRoot
 $cargo = [IO.File]::ReadAllText("$root\Cargo.toml")
 if ($cargo -notmatch '(?m)^repository = "https://github\.com/([\w.-]+/[\w.-]+)"') { throw 'Add  repository = "https://github.com/NAME/REPO"  under [package] in Cargo.toml first.' }
 $repo = $Matches[1]
+if (-not [IO.File]::ReadAllText("$root\ui\app.js").Contains("['$Version',")) { throw "Add $Version to NEWS in ui\app.js first, so About shows what's new." }
 $key = Get-SigningKey "$env:APPDATA\Rustream-signing\update-key.bin" "$root\assets\update-key.pub"
 
 [IO.File]::WriteAllText("$root\Cargo.toml", ($cargo -replace '(?m)^version = "[^"]*"', "version = `"$Version`""))

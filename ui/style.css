@@ -138,6 +138,7 @@ html[data-os=mac] :is(.dots,#edges){display:none}html[data-os=mac] #titlebar{pad
 #account:hover{color:var(--accent-t)}
 #update{padding:0 16px;gap:8px;font-weight:600;white-space:nowrap;color:var(--accent-t)}#update[hidden]{display:none}#update svg{width:17px;height:17px}
 .app-about{padding:6px 0 4px}.app-about h2{font-size:22px;margin-bottom:12px}.app-about p{color:var(--faint);font-size:14px;max-width:60ch}.app-about .state{color:var(--soft);font-size:15px;margin-bottom:14px}.app-about .btn{margin-bottom:18px}.app-about .btn:disabled{opacity:.6;pointer-events:none}.app-about .btn.busy svg{animation:spin 1s linear infinite}
+.news{padding:22px 0 6px}.news h3{font-size:17px;margin-bottom:14px}.news>div{display:flex;gap:18px;margin-bottom:14px;font-size:14px;line-height:1.55}.news b{flex:none;width:44px;font-variant-numeric:tabular-nums}.news ul{margin:0;padding:0;list-style:none;color:var(--soft)}
 .busy #refresh svg{animation:spin 1s linear infinite}
 @keyframes spin{to{transform:rotate(1turn)}}
 
@@ -385,7 +386,7 @@ html[data-design=daylight] .official-chat #chat{background:#fff}
 
 /* Arcade: square, thick outlines, hard shadows, and buttons that physically press */
 html[data-design=arcade] body{font-family:Bahnschrift,"DIN Alternate","Segoe UI",sans-serif}
-html[data-design=arcade] :is(h1,h2,.code){font-family:Bahnschrift,"DIN Alternate","Segoe UI",sans-serif;font-stretch:78%;font-weight:700;letter-spacing:.005em}
+html[data-design=arcade] :is(h1,h2,.news h3,.code){font-family:Bahnschrift,"DIN Alternate","Segoe UI",sans-serif;font-stretch:78%;font-weight:700;letter-spacing:.005em}
 html[data-design=arcade] h1{font-size:42px}
 html[data-design=arcade] :is(.glass,.panel,.pop,.slide,.card .shot,.cat img,.empty){border:3px solid var(--line);box-shadow:5px 5px 0 var(--line)}
 html[data-design=arcade] #player{border:3px solid var(--line);box-shadow:6px 6px 0 var(--line)}
