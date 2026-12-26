@@ -31,6 +31,7 @@ const ICONS = {
   plus: '<path d="M12 5v14M5 12h14"/>', x: '<path d="m6 6 12 12M18 6 6 18"/>',
   refresh: '<path d="M20 12a8 8 0 1 1-2.4-5.7M20 3.5v4.3h-4.3"/>',
   chat: '<path d="M4 5.5h16v11h-8.5L7 20.5v-4H4z"/>',
+  away: '<path d="M4.500 5v14M8.500 12H20M15 7l5 5-5 5"/>',
   send: '<path d="M4 12 20 4.500 15 20l-3.500-6.500zM11.500 13.500 20 4.500"/>',
   bell: '<path d="M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 1.500h-15zM10 20.500h4"/>', nobell: '<path d="M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 1.500h-15zM10 20.500h4M4 4l16 16"/>',
   play: '<path class="f" d="M7 4.5v15l12.5-7.5z"/>', pause: '<path class="f" d="M6.5 5h4v14h-4zM13.5 5h4v14h-4z"/>',
@@ -500,6 +501,7 @@ const TABS = {
 };
 // Newest first. release.ps1 refuses a version that isn't in here.
 const NEWS = [
+  ['0.5.2', 'A button to close the chat, like on Twitch'],
   ['0.5.1', 'What\'s new, here in About'],
   ['0.5.0', 'Shortcuts that work in other apps and games', 'Volume per streamer', 'Quieter ads, and a notification when an ad is over', 'Turn the stream down while someone talks in Discord (Windows)', 'Drops alerts'],
   ['0.4.0', 'Notifications when someone goes live', 'Send chat messages', 'Keeps running when closed', 'Uses less memory', 'Fixes for streams that stayed paused and for the full screen button'],
@@ -1333,7 +1335,7 @@ $('.mini-bar').addEventListener('pointerdown', e => {
 document.querySelectorAll('[data-win]').forEach(b => { b.onclick = () => send(b.dataset.win); });
 $('#titlebar').addEventListener('mousedown', e => { if (e.button || e.target.closest('button')) return; send(e.detail === 2 ? 'max' : 'drag'); });
 document.querySelectorAll('#edges b').forEach(b => b.addEventListener('mousedown', e => { if (!e.button) send('resize', { dir: b.dataset.dir }); }));
-for (const [sel, name] of Object.entries({ '#collapse': 'left', '#add': 'plus', '#back': 'left', '#fwd': 'right', '.s-icon': 'search', '#refresh': 'refresh', '#chat-close': 'x', '#mini-open': 'full', '#mini-close': 'x', '#fs-exit': 'shrink', '#chat-send button': 'send' })) setIcon($(sel), name);
+for (const [sel, name] of Object.entries({ '#collapse': 'left', '#add': 'plus', '#back': 'left', '#fwd': 'right', '.s-icon': 'search', '#refresh': 'refresh', '#chat-close': 'away', '#mini-open': 'full', '#mini-close': 'x', '#fs-exit': 'shrink', '#chat-send button': 'send' })) setIcon($(sel), name);
 $('#collapse').onclick = () => { S.narrow = !S.narrow; save(); layout(); };
 $('#add').onclick = () => q.focus();
 $('#nav-settings').onclick = () => go('settings');

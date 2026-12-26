@@ -223,7 +223,7 @@ section.block>h2{margin-bottom:14px}
 /* chat */
 #chat{position:fixed;z-index:21;right:var(--gap);top:calc(var(--bar) + 60px);bottom:calc(var(--dock) + var(--gap)*2);width:var(--chat);border-radius:calc(28px*var(--k));display:none;flex-direction:column;overflow:hidden}
 .watch.chatting #chat{display:flex}
-.chat-head{display:flex;align-items:center;gap:4px;padding:14px 12px 8px 20px}
+.chat-head{display:flex;align-items:center;gap:4px;padding:14px 12px 8px}
 .chat-head h2{flex:1;font-size:20px}
 #chat-body{flex:1;min-height:0;overflow:hidden auto;padding:4px 16px 12px;font-size:var(--chat-size,14px);line-height:1.5;user-select:text;mask:linear-gradient(transparent,#000 22px)}
 #chat-body.official{padding:0;overflow:hidden;mask:none}

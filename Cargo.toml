@@ -1,6 +1,6 @@
 [package]
 name = "rustream"
-version = "0.5.1"
+version = "0.5.2"
 repository = "https://github.com/zatheii/rustream"
 edition = "2021"
 description = "A liquid glass Twitch viewer"
