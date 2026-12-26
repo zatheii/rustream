@@ -18,7 +18,7 @@ use security_framework::passwords::{delete_generic_password, get_generic_passwor
 use tao::{dpi::LogicalPosition, platform::macos::WindowBuilderExtMacOS, window::{Window, WindowBuilder}};
 use wry::{
     raw_window_handle::{AppKitWindowHandle, HandleError, HasWindowHandle, RawWindowHandle, WindowHandle},
-    WebView, WebViewBuilder, WebViewBuilderExtDarwin, WebViewExtMacOS,
+    BackgroundThrottlingPolicy, WebView, WebViewBuilder, WebViewBuilderExtDarwin, WebViewExtMacOS,
 };
 
 use crate::{File, CSP};
@@ -99,6 +99,8 @@ pub fn page(builder: WebViewBuilder, file: impl Fn(&str) -> Option<File> + Send 
     let own = home.clone();
     let builder = builder
         .with_traffic_light_inset(LogicalPosition::new(16.0, 18.0))
+        // Keeps checking who is live while the window is closed.
+        .with_background_throttling(BackgroundThrottlingPolicy::Disabled)
         // The Mac also asks about every frame inside the page, so Twitch's have to pass. Commands
         // are only accepted from our own address, whatever is on screen.
         .with_navigation_handler(move |url| url.starts_with(&own) || url.starts_with("https://") || url.starts_with("about:") || url.starts_with("blob:"))

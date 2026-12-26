@@ -240,9 +240,14 @@ section.block>h2{margin-bottom:14px}
 #chat-resume{position:absolute;left:50%;bottom:68px;transform:translateX(-50%);background:var(--accent);color:var(--ink,#160a29);font-weight:600;border-radius:calc(17px*var(--k));height:34px;padding:0 16px;box-shadow:0 8px 24px rgba(0,0,0,.4)}
 #chat-signin{margin:4px 12px 12px;height:42px;border-radius:calc(17px*var(--k));background:rgb(var(--hi)/.08);color:var(--soft);flex:none}
 #chat-signin:hover{background:var(--on);color:var(--text)}
+#chat-send{display:none;align-items:center;margin:4px 12px 12px;height:42px;padding:0 5px 0 15px;border-radius:calc(17px*var(--k));background:var(--well);flex:none}
+#chat-send input{flex:1;min-width:0;height:100%;outline:none;user-select:text}
+#chat-send input::placeholder{color:var(--faint)}
+#chat-send:focus-within{box-shadow:0 0 0 2px var(--accent)}
+.can-chat #chat-signin{display:none}.can-chat #chat-send{display:flex}.can-chat .msg>b{cursor:pointer}.can-chat .msg>b:hover{text-decoration:underline}
 /* Chromium blurs frames nested in backdrop-filter, so Twitch's own chat gets a solid panel */
 .official-chat #chat{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;background:#18181b}
-.official-chat #chat-signin,.official-chat #chat-resume{display:none}
+.official-chat :is(#chat-signin,#chat-send,#chat-resume){display:none}
 
 /* dock */
 #dock{position:fixed;z-index:22;inset:auto var(--gap) var(--gap);height:var(--dock);border-radius:calc(34px*var(--k));display:none;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:20px;padding:0 22px 0 14px}

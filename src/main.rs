@@ -3,6 +3,8 @@
 mod drops;
 #[cfg(feature = "selftest")]
 mod selftest;
+#[cfg_attr(target_os = "macos", path = "tray_mac.rs")]
+mod tray;
 mod update;
 #[cfg_attr(target_os = "macos", path = "usage_mac.rs")]
 mod usage;
@@ -24,7 +26,7 @@ use tao::{
     event_loop::{ControlFlow, DeviceEventFilter, EventLoopBuilder},
     window::{Fullscreen, ResizeDirection, Window, WindowBuilder},
 };
-use wry::{http::Request, NewWindowResponse, WebContext, WebViewBuilder};
+use wry::{http::Request, NewWindowResponse, WebContext, WebView, WebViewBuilder};
 
 /// Type and contents of one of the page's files.
 type File = (&'static str, Cow<'static, [u8]>);
@@ -32,6 +34,7 @@ type File = (&'static str, Cow<'static, [u8]>);
 const HTML: &str = include_str!("../ui/index.html");
 const CSS: &str = include_str!("../ui/style.css");
 const JS: &str = include_str!("../ui/app.js");
+const FRAME: &str = include_str!("../ui/frame.js");
 const CSP: &str = "default-src 'none'; \
     script-src 'self' https://player.twitch.tv https://embed.twitch.tv; \
     style-src 'self' 'unsafe-inline'; \
@@ -75,10 +78,29 @@ fn save_window(window: &Window, path: &Path) {
     write_json(path, &state);
 }
 
+/// Closing the window only hides it while Rustream keeps running in the background.
+fn show(window: &Window, webview: &WebView, on: bool) {
+    let _ = webview.set_visible(on);
+    window.set_visible(on);
+    if on {
+        if window.is_minimized() {
+            window.set_minimized(false);
+        }
+        window.set_focus();
+        save_memory(webview, false);
+    }
+    let _ = webview.evaluate_script(&format!("window.onHidden?.({})", !on));
+}
+
 fn main() {
     let exe = std::env::current_exe().unwrap_or_default();
     let updated = update::finish(&exe);
     let dir = data_dir();
+    // Started together with the computer
+    let mut hidden = std::env::args().any(|a| a == "--background");
+    if tray::already_open(&dir, !hidden) {
+        return;
+    }
     platform::prepare(&dir);
     let (state_file, window_file) = (dir.join("settings.json"), dir.join("window.json"));
     let auth_file = dir.join("twitch-login.bin");
@@ -89,6 +111,8 @@ fn main() {
     // Raw mouse and keyboard events aren't used, so don't wake up for every mouse move.
     event_loop.set_device_event_filter(DeviceEventFilter::Always);
     let proxy = event_loop.create_proxy();
+
+    let mut tray = Some(tray::Tray::new(&dir, &proxy));
 
     let win = read_json(&window_file);
     let size = LogicalSize::new(
@@ -101,12 +125,13 @@ fn main() {
         .with_inner_size(size)
         .with_min_inner_size(LogicalSize::new(940.0, 620.0))
         .with_maximized(win["max"].as_bool().unwrap_or(false))
+        .with_visible(!hidden)
         .build(&event_loop)
         .unwrap_or_else(|e| fail(&format!("Rustream couldn't open its window.\n\n{e}")));
 
     let page_state = state_file.clone();
     let (drops_proxy, update_proxy) = (proxy.clone(), proxy.clone());
-    let app = json!({ "version": update::VERSION, "updates": update::enabled(), "updated": updated, "mac": cfg!(target_os = "macos") });
+    let app = json!({ "version": update::VERSION, "updates": update::enabled(), "updated": updated, "mac": cfg!(target_os = "macos"), "hidden": hidden, "autostart": tray::starts_with_computer(&exe) });
     let mut context = WebContext::new(Some(dir.join("browser")));
     let file = move |path: &str| -> Option<File> {
         Some(match path {
@@ -125,6 +150,7 @@ fn main() {
     let builder = builder
         .with_background_color((24, 18, 32, 255))
         .with_autoplay(true)
+        .with_initialization_script_for_main_only(FRAME, false)
         .with_hotkeys_zoom(false);
     #[cfg(feature = "selftest")]
     let builder = builder.with_initialization_script_for_main_only(selftest::FRAMES, false);
@@ -157,6 +183,12 @@ fn main() {
     #[cfg(feature = "selftest")]
     selftest::start(update_proxy.clone());
 
+    if hidden {
+        let _ = webview.set_visible(false);
+        save_memory(&webview, true);
+    }
+    // Whether closing the window keeps Rustream running. The page sends the setting.
+    let mut stay = false;
     let mut last = (false, false);
     let mut usage = usage::Usage::new();
     let mut drops: Option<drops::Drops> = None;
@@ -166,16 +198,24 @@ fn main() {
         match event {
             Event::NewEvents(StartCause::Init) => *flow = ControlFlow::Wait,
             Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => {
-                save_window(&window, &window_file);
-                *flow = ControlFlow::Exit;
+                let _ = update_proxy.send_event(json!({ "cmd": "close" }));
             }
-            // Quit from the Mac menu bar.
+            Event::LoopDestroyed => {
+                if !hidden {
+                    save_window(&window, &window_file);
+                }
+                tray = None;
+            }
+            // A click on the Dock icon
             #[cfg(target_os = "macos")]
-            Event::LoopDestroyed => save_window(&window, &window_file),
+            Event::Reopen { .. } => {
+                hidden = false;
+                show(&window, &webview, true);
+            }
             Event::WindowEvent { event: WindowEvent::Resized(_), .. } => {
                 let now = (window.is_minimized(), window.is_maximized());
                 if now != last {
-                    if now.0 != last.0 {
+                    if now.0 != last.0 && !hidden {
                         save_memory(&webview, now.0);
                     }
                     last = now;
@@ -195,10 +235,37 @@ fn main() {
                 }
                 "min" => window.set_minimized(true),
                 "max" => window.set_maximized(!window.is_maximized()),
-                "close" => {
+                "close" if stay => {
+                    #[cfg(target_os = "macos")]
+                    if window.fullscreen().is_some() {
+                        // Leaving full screen is animated, and hiding halfway leaves a black screen behind.
+                        window.set_fullscreen(None);
+                        let again = update_proxy.clone();
+                        std::thread::spawn(move || {
+                            std::thread::sleep(std::time::Duration::from_millis(1200));
+                            let _ = again.send_event(json!({ "cmd": "close" }));
+                        });
+                        return;
+                    }
+                    window.set_fullscreen(None);
                     save_window(&window, &window_file);
-                    *flow = ControlFlow::Exit;
+                    hidden = true;
+                    show(&window, &webview, false);
                 }
+                "close" | "quit" => *flow = ControlFlow::Exit,
+                "show" | "notified" => {
+                    hidden = false;
+                    show(&window, &webview, true);
+                    if msg["cmd"] == "notified" {
+                        let _ = webview.evaluate_script(&format!("window.onNotified?.({})", msg["go"]));
+                    }
+                }
+                "stay" => stay = msg["on"].as_bool().unwrap_or(false),
+                "autostart" => tray::start_with_computer(&exe, msg["on"].as_bool().unwrap_or(false)),
+                "notify" => if let Some(tray) = &mut tray {
+                    let icon: Option<Vec<u8>> = msg["icon"].as_array().map(|a| a.iter().filter_map(|b| b.as_u64().map(|b| b as u8)).collect());
+                    tray.notify(msg["title"].as_str().unwrap_or("Rustream"), msg["text"].as_str().unwrap_or(""), &msg["go"], icon.as_deref());
+                },
                 "fullscreen" => window.set_fullscreen(
                     msg["on"].as_bool().unwrap_or(false).then(|| Fullscreen::Borderless(None)),
                 ),
@@ -216,7 +283,7 @@ fn main() {
                     let (bytes, cpu) = usage.read();
                     let _ = webview.evaluate_script(&format!("window.onUsage?.({bytes},{cpu:.2})"));
                 }
-                "memory" => save_memory(&webview, msg["low"].as_bool().unwrap_or(false) || window.is_minimized()),
+                "memory" => save_memory(&webview, msg["low"].as_bool().unwrap_or(false) || hidden || window.is_minimized()),
                 "drops" => match &mut drops {
                     Some(open) => open.update(&msg),
                     None => match drops::Drops::open(&webview, &window, &drops_proxy, &msg) {
@@ -244,7 +311,6 @@ fn main() {
                     let _ = webview.evaluate_script(&format!("window.onUpdate?.({msg})"));
                 }
                 "update-restart" => {
-                    save_window(&window, &window_file);
                     if update::restart(&exe) {
                         *flow = ControlFlow::Exit;
                     } else {

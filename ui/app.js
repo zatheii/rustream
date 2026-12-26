@@ -31,6 +31,8 @@ const ICONS = {
   plus: '<path d="M12 5v14M5 12h14"/>', x: '<path d="m6 6 12 12M18 6 6 18"/>',
   refresh: '<path d="M20 12a8 8 0 1 1-2.4-5.7M20 3.5v4.3h-4.3"/>',
   chat: '<path d="M4 5.5h16v11h-8.5L7 20.5v-4H4z"/>',
+  send: '<path d="M4 12 20 4.500 15 20l-3.500-6.500zM11.500 13.500 20 4.500"/>',
+  bell: '<path d="M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 1.500h-15zM10 20.500h4"/>', nobell: '<path d="M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 1.500h-15zM10 20.500h4M4 4l16 16"/>',
   play: '<path class="f" d="M7 4.5v15l12.5-7.5z"/>', pause: '<path class="f" d="M6.5 5h4v14h-4zM13.5 5h4v14h-4z"/>',
   prev: '<path class="f" d="M12 6v12l-8-6zM20.5 6v12l-8-6z"/>', next: '<path class="f" d="M12 6v12l8-6zM3.5 6v12l8-6z"/>',
   vol: '<path d="M4 9.5v5h3.5l4.5 4v-13l-4.5 4zM15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/>',
@@ -65,9 +67,11 @@ const DEFAULTS = {
   chat: true, chatSize: 14, chatTimes: false, chatAnimated: true, chatBadges: true, chatEvents: true,
   accent: '#a970ff', blur: 18, tint: 50, refraction: 70, ambient: true, glass: true, calm: false,
   startPage: 'home', onTop: false, details: true, refresh: 2, meter: true, narrow: false, design: 'glass', miniAt: null, autoUpdate: true,
+  notify: true, quiet: [], background: true, told: false,
 };
 const saved = window.SAVED || {};
 const S = { ...DEFAULTS, ...(saved.settings || {}) };
+if (!Array.isArray(S.quiet)) S.quiet = [];
 let channels = Array.isArray(saved.channels) ? saved.channels.filter(c => NAME.test(c)) : [...STARTERS];
 const avatars = saved.avatars || {};
 let clientId = typeof saved.clientId === 'string' ? saved.clientId : '';
@@ -126,25 +130,57 @@ async function loadChannel(login) {
   paintSoon();
 }
 
+let refreshedAt = 0;
 async function refresh() {
   if (refreshing) return;
-  refreshing = true; body.classList.add('busy');
+  refreshedAt = Date.now(); refreshing = true; body.classList.add('busy');
   if (loading()) paintSoon();
   if (auth) {
     try { await refreshSigned(); } catch { for (const l of everyone()) if (info[l]?.live == null) (info[l] ||= {}).failed = true; }
-    refreshing = false; body.classList.remove('busy'); loaded = true; paint();
+    refreshing = false; body.classList.remove('busy'); loaded = true; paint(); announce();
     return;
   }
   const queue = channels.map(id);
   if (current && !queue.includes(current)) queue.push(current);
   await Promise.all(Array.from({ length: 4 }, async () => { while (queue.length) await loadChannel(queue.shift()); }));
-  refreshing = false; body.classList.remove('busy'); loaded = true; paint();
+  refreshing = false; body.classList.remove('busy'); loaded = true; paint(); announce();
 }
 // Until we know who is live, pages and the sidebar show a skeleton instead of claiming there are no channels.
 let loaded = false;
 const loading = () => !loaded || (!!auth && !followsAt && refreshing);
 let refreshTimer;
 function scheduleRefresh() { clearInterval(refreshTimer); refreshTimer = setInterval(refresh, S.refresh * 60000); }
+
+/* ---------- notifications ---------- */
+const seen = new Map();      // login -> {live, at: when it was last live}
+const wantsNews = login => S.notify && !S.quiet.includes(login);
+function announce() {
+  const now = Date.now(), fresh = [];
+  for (const l of everyone()) {
+    const c = info[l], was = seen.get(l); if (c?.live == null || c.failed) continue;
+    // A stream that drops out for a few minutes and comes back isn't news.
+    if (c.live && was && !was.live && now - was.at > 10 * 60000 && l !== current && wantsNews(l)) fresh.push(l);
+    seen.set(l, { live: c.live, at: c.live ? now : was?.at || 0 });
+  }
+  if (!fresh.length || (!auth && String(channels) === String(STARTERS))) return;   // nobody chose the starter channels
+  if (fresh.length === 1) return tellLive(fresh[0]);
+  const names = fresh.sort(byViewers).map(nameOf), more = names.length - 4;
+  send('notify', { title: names.length + ' channels just went live', text: more > 0 ? names.slice(0, 4).join(', ') + ` and ${more} more` : names.slice(0, -1).join(', ') + ' and ' + names.at(-1), go: '' });
+}
+async function tellLive(login) {
+  const c = info[login] || {};
+  send('notify', { title: nameOf(login) + ' is live', text: [c.title, c.game].filter(Boolean).join('\n') || 'Click to watch', go: login, icon: APP.mac ? undefined : await face(login) });
+}
+// The streamer's picture, round and small, for the notification.
+async function face(login) {
+  try {
+    const r = await fetch(avatars[login].url, { signal: AbortSignal.timeout(5000) }), cv = new OffscreenCanvas(96, 96), g = cv.getContext('2d');
+    g.arc(48, 48, 48, 0, 7); g.clip(); g.imageSmoothingQuality = 'high'; g.drawImage(await createImageBitmap(await r.blob()), 0, 0, 96, 96);
+    return [...new Uint8Array(await (await cv.convertToBlob()).arrayBuffer())];
+  } catch { return undefined; }
+}
+window.onNotified = login => { if (NAME.test(login || '')) go('watch', login); else go('home'); };
+function setQuiet(login, quiet) { change('quiet', quiet ? [...S.quiet, login] : S.quiet.filter(l => l !== login)); drawInfo(); }
 
 const byViewers = (a, b) => (info[b].viewers || 0) - (info[a].viewers || 0);
 const liveList = () => everyone().filter(l => info[l]?.live).sort(byViewers);
@@ -163,7 +199,7 @@ addEventListener('click', e => { if (e.detail) e.target.closest('button')?.blur(
 let paintTimer;
 function paintSoon() { clearTimeout(paintTimer); paintTimer = setTimeout(paint, 180); }
 function paint() {
-  if (afterPress(paint)) return;
+  if (hidden || afterPress(paint)) return;
   const all = everyone(); if (all.length && all.every(l => info[l]?.live != null || info[l]?.failed)) loaded = true;
   drawSidebar(); drawInfo(); drawNow(); drawAmbient();
   if (!['home', 'channels', 'browse'].includes(route.page)) return;
@@ -394,6 +430,18 @@ const TABS = {
     toggle('chatAnimated', 'Animated emotes'),
     toggle('chatEvents', 'Subs and raids', 'Show announcements between messages.'),
   ],
+  Notifications: () => {
+    const list = [...liveList(), ...offlineList()], all = quiet => { change('quiet', quiet ? list : []); drawPage(true); };
+    return [
+      row('Tell me when someone goes live', `Checks every ${S.refresh === 1 ? 'minute' : S.refresh + ' minutes'}. Click a notification to watch.`, h('button.sw', { role: 'switch', 'data-key': 'notify', 'aria-checked': String(S.notify), 'aria-label': 'Tell me when someone goes live', onclick: () => { change('notify', !S.notify); drawPage(true); } })),
+      row('Try it', APP.mac ? 'The first time, macOS asks whether Rustream may do this.' : 'If nothing appears, Windows may be holding notifications back for a game or Do Not Disturb.', h('button.btn', { onclick: () => list.length ? tellLive(list[0]) : send('notify', { title: 'Rustream', text: 'Notifications work', go: '' }) }, 'Show an example')),
+      ...(S.notify && list.length ? [
+        row('Channels', 'New ones start switched on.', h('div.acts', null, h('button.btn', { onclick: () => all(false) }, 'All on'), h('button.btn', { onclick: () => all(true) }, 'All off'))),
+        ...list.map(l => h('div.row', { style: 'min-height:56px;padding:9px 0' }, avatar(l), h('div.l', null, h('b', null, nameOf(l))),
+          h('button.sw', { role: 'switch', 'data-key': 'bell-' + l, 'aria-checked': String(!S.quiet.includes(l)), 'aria-label': 'Notify me about ' + nameOf(l), onclick: e => { setQuiet(l, !S.quiet.includes(l)); e.currentTarget.setAttribute('aria-checked', !S.quiet.includes(l)); } }))),
+      ] : []),
+    ];
+  },
   Appearance: () => [
     designPicker(),
     row('Accent color', '', h('div.sws', null, Object.entries(ACCENTS).map(([name, c]) => h('button', { 'aria-label': name, title: name, 'aria-pressed': String(S.accent === c), style: `background:${c}`,
@@ -418,12 +466,16 @@ const TABS = {
   },
   App: () => [
     choice('startPage', 'Open on', '', [['home', 'Home'], ['channels', 'Your channels']]),
+    toggle('background', 'Keep running when closed', APP.mac ? 'Closing the window stops the stream, but you still hear when someone goes live. Click Rustream in the Dock to open it again.' : 'Closing the window stops the stream, but you still hear when someone goes live. Click Rustream\'s icon by the clock to open it again.'),
+    row(APP.mac ? 'Open at login' : 'Start with Windows', 'Starts in the background, without a window.', h('button.sw', { role: 'switch', 'aria-checked': String(!!APP.autostart), 'aria-label': APP.mac ? 'Open at login' : 'Start with Windows',
+      onclick: e => { APP.autostart = !APP.autostart; send('autostart', { on: APP.autostart }); e.currentTarget.setAttribute('aria-checked', APP.autostart); if (APP.autostart && !S.background) { change('background', true); drawPage(true); } } })),
     toggle('onTop', 'Always on top', 'Keep Rustream above other windows.'),
     toggle('meter', 'Memory and CPU meter', 'Shows in the title bar what Rustream and its web engine use together.'),
     choice('refresh', 'Check who\'s live every', '', [[1, '1 min'], [2, '2 min'], [5, '5 min'], [10, '10 min']]),
     toggle('details', 'Stream details', 'Gets titles, categories, viewer counts and pictures from decapi.me, a third-party service. It is sent channel names only. Not used while you are signed in.'),
     row('App data', APP.mac ? 'Settings are stored here. Your Twitch sign-in is in your Mac\'s keychain.' : 'Settings and your Twitch sign-in are stored beside the app.', h('button.btn', { onclick: () => send('data') }, 'Open folder')),
     row('Reset settings', 'Your saved channels are kept.', h('button.btn', { onclick: () => { Object.assign(S, DEFAULTS); save(); apply(); drawPage(true); toast('Settings reset'); } }, 'Reset')),
+    row('Quit Rustream', 'Also stops it in the background.', h('button.btn', { onclick: () => send('quit') }, 'Quit')),
   ],
   About: () => [
     aboutBox(),
@@ -477,6 +529,8 @@ function apply(key) {
   c.toggle('flat', !glassy()); c.toggle('solid', glassy() && !S.glass); c.toggle('no-ambient', !S.ambient); c.toggle('calm', S.calm); c.toggle('chatting', S.chat);
   if (!key || ['glass', 'refraction', 'blur', 'design'].includes(key)) lenses.forEach(fitLens);
   if (!key || key === 'onTop') send('top', { on: S.onTop });
+  if (!key || key === 'background') { send('stay', { on: S.background }); $('.d-close').title = S.background ? 'Close, and keep running in the background' : ''; }
+  if (key === 'notify') drawInfo();
   if (!key || key === 'refresh') scheduleRefresh();
   if (!key || key === 'meter') { $('#usage').hidden = true; measure(); }
   if (key === 'quality') applyQuality();
@@ -558,10 +612,10 @@ const loadPlayer = () => script ||= new Promise((ok, no) => {
 async function watch(login) {
   if (current === login) return;
   current = login; paused = true; startedAt = null;   // until Twitch reports it is playing
-  steady = 0; chosen = null; due = true; clearTimeout(backTimer); send('memory', { low: false });
+  steady = 0; chosen = null; due = true; clearTimeout(backTimer); send('memory', { low: false }); backTimer = setTimeout(freeUp, 60000);
   body.classList.add('playing'); $('#mini-name').textContent = nameOf(login);
   drawDock(); drawInfo(); layout(); chatSync(); drawAmbient();
-  loadChannel(login);
+  loadChannel(login).then(() => { if (info[login]?.live) seen.set(login, { live: true, at: Date.now() }); });   // you know already
   if (S.details && !auth) decapi('uptime', login).then(t => {
     if (!t || current !== login) return;
     const sec = [...t.matchAll(/(\d+) (day|hour|minute|second)/g)].reduce((a, [, n, u]) => a + n * { day: 86400, hour: 3600, minute: 60, second: 1 }[u], 0);
@@ -573,6 +627,7 @@ async function watch(login) {
     return;
   }
   if (current !== login) return;
+  begin();
   if (player) { player.setChannel(login); return; }
   player = new Twitch.Player('tw', { channel: login, width: '100%', height: '100%', parent: [location.hostname], autoplay: true, muted });
   const p = player, on = (ev, fn) => p.addEventListener(Twitch.Player[ev], () => p === player && fn());
@@ -583,12 +638,38 @@ async function watch(login) {
   on('PAUSE', () => { paused = true; drawKeys(); });
 }
 function stop() {
+  settle();
   current = null; player = null; startedAt = null; ready = false;
   $('#tw').replaceChildren();
   body.classList.remove('playing', 'mini');
   chatSync(); drawSidebar(); drawAmbient(); giveBack(); layout();
 }
-const playPause = () => { if (player) { if (paused) player.play(); else player.pause(); } };
+const playPause = () => { settle(); if (player) { if (paused) player.play(); else player.pause(); } };
+// Twitch sometimes loads a stream but leaves it paused. Press play until it has really started,
+// unless you paused it yourself or Twitch is asking whether you want to see it.
+let starter = 0, looks = 0, going = 0, clear = 0;
+function settle() { clearInterval(starter); starter = 0; }
+function begin() {
+  settle(); looks = going = clear = 0;
+  starter = setInterval(() => {
+    if (!player || ++looks > 25) return settle();
+    $('#tw iframe')?.contentWindow.postMessage({ rustream: 'ask' }, 'https://player.twitch.tv');
+  }, 1000);
+}
+addEventListener('message', e => {
+  if (e.origin !== 'https://player.twitch.tv' || e.source !== $('#tw iframe')?.contentWindow) return;
+  const said = e.data?.rustream;
+  if (said === 'full') setFull(!body.classList.contains('full'));
+  else if (said === 'touch') settle();
+  else if (said === 'asking') looks = clear = going = 0;
+  else if (said === 'clear' && starter) {
+    if (player.isPaused()) { going = 0; if (++clear > 1) player.play(); }
+    else {
+      player.setMuted(muted); looks = 0;   // Twitch mutes a stream that is waiting to start
+      if (player.getDuration() === 0) going = 0; else if (++going > 2) settle();   // an ad isn't the stream yet
+    }
+  }
+});
 function hop(d) {
   const list = liveList(); if (!list.length) return;
   const i = list.indexOf(current);
@@ -627,6 +708,7 @@ setInterval(() => {
     if (document.activeElement?.id === 'vol') return;
     const v = Math.round(player.getVolume() * 100), m = player.getMuted();
     if (player.isPaused() !== paused) { paused = !paused; drawKeys(); }
+    if (starter || paused) return;
     if (Number.isFinite(v) && (Math.abs(v - S.volume) > 1 || m !== muted)) { S.volume = v; muted = m; save(); drawTools(); }
   } catch {}
 }, 2000);
@@ -697,6 +779,7 @@ function drawInfo() {
   infoBar.replaceChildren(avatar(login),
     h('div.txt', null, h('b', null, nameOf(login)), h('div.title.clip', { title: c.title }, c.title || (c.live === false ? 'This channel is offline' : '')),
       h('div.sub', null, c.game && h('em.clip', null, c.game), c.live && c.viewers != null && h('span', null, `${c.viewers.toLocaleString()} watching`))),
+    kept && S.notify && h('button.icon-btn', { title: wantsNews(login) ? 'Don\'t tell me when they go live' : 'Tell me when they go live', 'aria-label': 'Tell me when they go live', 'aria-pressed': String(wantsNews(login)), onclick: () => { setQuiet(login, wantsNews(login)); toast(wantsNews(login) ? `You'll hear when ${nameOf(login)} goes live` : `No more notifications about ${nameOf(login)}`); } }, icon(wantsNews(login) ? 'bell' : 'nobell')),
     h('button', { class: 'btn' + (kept ? '' : ' main'), title: following ? 'Following on Twitch' : kept ? 'Remove from your channels' : 'Save channel', onclick: () => toggleSaved(login) }, icon('heart', kept ? 'fill' : ''), h('span', null, following ? 'Following' : kept ? 'Saved' : 'Save channel')),
     h('button.btn', { title: 'Open on twitch.tv', onclick: () => send('open', { url: 'https://www.twitch.tv/' + login }) }, icon('out'), h('span', null, 'Twitch')));
 }
@@ -728,19 +811,23 @@ function setFull(on) {
   if (on && route.page !== 'watch') go('watch', current);
   body.classList.toggle('full', on); send('fullscreen', { on }); window.focus(); layout();
 }
-// The Twitch player's own full screen button toggles ours, so there is one full screen mode.
+// The Twitch player's own full screen button toggles ours (frame.js), so there is one full screen mode.
+// This is for anything that still gets past it.
 document.addEventListener('fullscreenchange', () => { if (document.fullscreenElement) document.exitFullscreen().then(() => setFull(!body.classList.contains('full'))); });
 // Clicking the video moves the keyboard into Twitch's frame. Take it back so shortcuts keep working.
 addEventListener('blur', () => setTimeout(() => { if ($('#tw').contains(document.activeElement)) { document.activeElement.blur(); window.focus(); } }, 300));
 addEventListener('resize', () => { layout(); hideSuggest(); });
-// A few seconds after starting up or closing a stream, ask the web engine to release what it was using.
+// Asks the web engine to release memory it isn't using: soon after starting up or closing a stream, and
+// every few minutes while watching, which stops it from slowly growing. The video doesn't drop frames from it.
 let backTimer;
+const freeUp = () => { send('memory', { low: true }); backTimer = setTimeout(() => send('memory', { low: false }), 2000); };
 function giveBack() {
   clearTimeout(backTimer);
-  backTimer = setTimeout(() => { if (current) return; send('memory', { low: true }); backTimer = setTimeout(() => send('memory', { low: false }), 2000); }, 3000);
+  backTimer = setTimeout(() => { if (!current) freeUp(); }, 3000);
 }
-let minimized = false, meterTimer;
-function measure() { clearTimeout(meterTimer); if (S.meter && !minimized) { send('usage'); meterTimer = setTimeout(measure, 2000); } }
+setInterval(() => { if (current && !minimized && !hidden) freeUp(); }, 5 * 60000);
+let minimized = false, hidden = !!APP.hidden, meterTimer;
+function measure() { clearTimeout(meterTimer); if (S.meter && !minimized && !hidden) { send('usage'); meterTimer = setTimeout(measure, 2000); } }
 window.onUsage = (bytes, cpu) => {
   if (!S.meter) return;
   $('#usage').textContent = `${Math.round(bytes / 1048576)} MB  ·  ${cpu < 9.95 ? cpu.toFixed(1) : Math.round(cpu)}% CPU`; $('#usage').hidden = false;
@@ -749,8 +836,23 @@ let resumeOnRestore = false;
 window.onWindowState = (min, max) => {
   minimized = min; measure();
   body.classList.toggle('max', max);
-  if (min && S.pauseMinimized && player && !paused) { resumeOnRestore = true; player.pause(); }
+  if (min && S.pauseMinimized && player && !paused) { resumeOnRestore = true; settle(); player.pause(); }
   if (!min && resumeOnRestore) { resumeOnRestore = false; player?.play(); }
+};
+
+// Closed, but still running in the background: no stream, nothing drawn, only checking who is live.
+window.onHidden = on => {
+  if (on) {
+    setFull(false); if (current) stop();
+    if (['watch', 'drops'].includes(route.page)) go('home');
+    giveBack();
+    if (!S.told) {
+      S.told = true; save();
+      send('notify', { title: 'Rustream is still running', text: APP.mac ? 'You\'ll hear when someone goes live. To stop it, choose Quit from the Rustream menu.' : 'You\'ll hear when someone goes live. To stop it, right-click its icon by the clock and choose Quit.', go: '' });
+    }
+  }
+  hidden = on; measure();
+  if (!on) { paint(); if (Date.now() - refreshedAt > S.refresh * 60000) refresh(); }
 };
 
 /* ---------- ambient background ---------- */
@@ -772,13 +874,13 @@ function drawAmbient() {
 
 /* ---------- chat ---------- */
 const chatBody = $('#chat-body');
-let sock = null, chatFor = null, official = false, tries = 0, retry, pending = [], stick = true, frame = 0;
+let sock = null, chatFor = null, room = '', sending = false, official = false, tries = 0, retry, pending = [], stick = true, frame = 0;
 function chatSync() {
   const want = S.chat && current ? current + (official ? '#o' + (S.design === 'daylight') : '') : null;
   if (want === chatFor) return;
   chatFor = want; tries = 0; clearTimeout(retry);
   if (sock) { const old = sock; sock = null; old.close(); }
-  pending = []; chatBody.replaceChildren(); stick = true; $('#chat-resume').hidden = true;
+  room = ''; pending = []; chatBody.replaceChildren(); stick = true; $('#chat-resume').hidden = true;
   body.classList.toggle('official-chat', official); chatBody.classList.toggle('official', official);
   const m = $('#chat-mode'); setIcon(m, official ? 'chat' : 'out'); m.title = official ? 'Back to Rustream chat' : 'Use Twitch\'s own chat'; m.setAttribute('aria-label', m.title);
   if (!want) return;
@@ -798,6 +900,7 @@ function onLine(ws, line) {
   const tags = Object.fromEntries((m[1] || '').split(';').map(t => { const i = t.indexOf('='); return [t.slice(0, i), t.slice(i + 1)]; }));
   const text = m[5] || '';
   if (m[3] === '366') { tries = 0; note(`Connected to ${nameOf(current)}'s chat`); }
+  else if (m[3] === 'ROOMSTATE') room = tags['room-id'] || room;
   else if (m[3] === 'PRIVMSG') { if (tags['source-room-id'] && tags['room-id'] !== tags['source-room-id']) return; push(message(tags, m[2]?.split('!')[0] || '', text)); }
   else if (m[3] === 'USERNOTICE' && S.chatEvents) push(h('div.msg.event', null, unescapeTag(tags['system-msg'] || '') || tags['display-name'] || '', text && h('div', null, content(text, tags.emotes))));
   else if (m[3] === 'CLEARMSG') strike(e => e.dataset.id === tags['target-msg-id']);
@@ -850,16 +953,44 @@ function flush() {
 chatBody.addEventListener('scroll', () => { if (official) return; stick = chatBody.scrollHeight - chatBody.scrollTop - chatBody.clientHeight < 60; if (stick) $('#chat-resume').hidden = true; });
 chatBody.addEventListener('load', () => { if (stick && !official) chatBody.scrollTop = chatBody.scrollHeight; }, true);
 $('#chat-resume').onclick = () => { stick = true; flush(); $('#chat-resume').hidden = true; };
-$('#chat-mode').onclick = $('#chat-signin').onclick = () => { official = !official; chatSync(); };
+$('#chat-mode').onclick = () => { official = !official; chatSync(); };
+$('#chat-signin').onclick = () => { openAccount(); if (auth) signIn(false); };
+// Sign-ins from before 0.4.0 can't send messages, so those need a new one.
+function drawChatBox() {
+  body.classList.toggle('can-chat', !!auth?.chat);
+  $('#chat-signin').textContent = auth ? 'Sign in again to chat here' : 'Sign in to send messages';
+}
+$('#chat-send').addEventListener('submit', async e => {
+  e.preventDefault();
+  const box = $('#chat-text'), text = box.value.trim(), login = current;
+  if (!text || sending || !login) return;
+  if (/^[/][a-z]/i.test(text)) return toast('Commands only work in Twitch\'s own chat. Switch to it with the arrow above the chat.');
+  sending = true; box.value = '';
+  try {
+    const to = room || (await helix('users?login=' + login)).data[0].id;
+    const sent = (await helix('chat/messages', { broadcaster_id: to, sender_id: auth.user.id, message: text })).data[0];
+    if (!sent.is_sent) throw { say: sent.drop_reason?.message };
+    stick = true;                                       // your message comes back through the chat itself
+  } catch (err) {
+    if (current === login && !box.value) box.value = text;
+    toast(err.say || 'Your message wasn\'t sent. Check your connection and try again.');
+  }
+  sending = false;
+});
+// Click a name to answer that person.
+chatBody.addEventListener('click', e => {
+  const name = auth?.chat && e.target.closest('.msg > b'), box = $('#chat-text'); if (!name) return;
+  box.value = (box.value.trimEnd() + ' @' + name.textContent + ' ').trimStart(); box.focus();
+});
 $('#chat-close').onclick = () => change('chat', false);
 
 /* ---------- Twitch account ---------- */
-const SCOPES = 'user:read:follows';
+const SCOPES = 'user:read:follows user:write:chat';
 const post = async (path, fields) => {
   const r = await fetch('https://id.twitch.tv/oauth2/' + path, { method: 'POST', body: new URLSearchParams({ client_id: clientId, ...fields }), signal: AbortSignal.timeout(15000) });
   return { ok: r.ok, status: r.status, data: await r.json().catch(() => ({})) };
 };
-const keepTokens = d => { auth = { ...auth, access: d.access_token, refresh: d.refresh_token, expires: Date.now() + d.expires_in * 1000 }; };
+const keepTokens = d => { auth = { ...auth, access: d.access_token, refresh: d.refresh_token, expires: Date.now() + d.expires_in * 1000, chat: (d.scope || []).includes('user:write:chat') }; };
 const saveAuth = () => send('auth-save', { data: JSON.stringify(auth) });
 let renewing = null;
 // Refresh tokens work once, so only one renewal may run at a time and the new one is stored at once.
@@ -869,12 +1000,12 @@ const renew = () => renewing ||= (async () => {
   else { if (r.status === 400 || r.status === 401) { forget(); toast('Your Twitch sign-in expired. Sign in again.'); } throw new Error('renew failed'); }
 })().finally(() => { renewing = null; });
 
-async function helix(path) {
+async function helix(path, message) {
   if (auth && Date.now() > auth.expires - 60000) await renew();
-  const ask = () => { if (!auth) throw new Error('signed out'); return fetch('https://api.twitch.tv/helix/' + path, { headers: { Authorization: 'Bearer ' + auth.access, 'Client-Id': clientId }, signal: AbortSignal.timeout(15000) }); };
+  const ask = () => { if (!auth) throw new Error('signed out'); return fetch('https://api.twitch.tv/helix/' + path, { ...(message && { method: 'POST', body: JSON.stringify(message) }), headers: { Authorization: 'Bearer ' + auth.access, 'Client-Id': clientId, ...(message && { 'Content-Type': 'application/json' }) }, signal: AbortSignal.timeout(15000) }); };
   let r = await ask();
   if (r.status === 401) { await renew(); r = await ask(); }
-  if (!r.ok) throw new Error('helix ' + r.status);
+  if (!r.ok) throw Object.assign(new Error('helix ' + r.status), message && { say: { 401: 'Sign in again to send messages.', 403: 'This channel doesn\'t let you chat.', 429: 'You\'re sending messages too quickly.' }[r.status] || 'Twitch had a problem. Try again.' });
   return r.json();
 }
 async function pages(path, limit) {
@@ -968,25 +1099,26 @@ async function signOut() {
 function drawAccount() {
   const b = $('#account'); b.classList.toggle('in', !!auth);
   b.title = auth ? 'Signed in as ' + auth.user.name : 'Show the channels you follow'; b.setAttribute('aria-label', auth ? b.title : 'Sign in');
-  b.replaceChildren(auth ? avatar(auth.user.login) : 'Sign in');
+  b.replaceChildren(auth ? avatar(auth.user.login) : 'Sign in'); drawChatBox();
 }
 function openAccount() { tab = 'Account'; if (route.page === 'settings') drawPage(); else go('settings'); }
 function redrawAccount() { if (route.page === 'settings' && tab === 'Account') drawPage(true); }
 const ADS = () => row('Ads', 'Twitch decides when ads play. Twitch Turbo and most channel subscriptions remove them, as long as you signed in here and not through your browser.', h('button.btn', { onclick: () => send('open', { url: 'https://www.twitch.tv/turbo' }) }, 'About Turbo'));
 function accountRows() {
-  if (auth) {
-    const face = avatar(auth.user.login); face.classList.add('lg');
-    return [
-      h('div.row', null, face, h('div.l', null, h('b', null, auth.user.name), h('p', null, followsAt ? `Following ${follows.size} channels. ${[...follows.keys()].filter(l => info[l]?.live).length} live now.` : 'Loading the channels you follow')), h('button.btn', { onclick: signOut }, 'Sign out')),
-      ADS(),
-    ];
-  }
   if (signing) return [
     h('div.row', null, h('div.l', null, h('b', null, signing.status), signing.code && h('p', null, 'Check that Twitch shows this code:'), signing.code && h('div.code', null, signing.code))),
     h('div.row', null, h('div.l'), h('div.acts', null,
       signing.url && h('button.btn', { onclick: () => send('open', { url: signing.url }) }, 'Open in my browser'),
       h('button.btn', { onclick: () => { signing = null; drawPage(true); } }, 'Cancel'))),
   ];
+  if (auth) {
+    const face = avatar(auth.user.login); face.classList.add('lg');
+    return [
+      h('div.row', null, face, h('div.l', null, h('b', null, auth.user.name), h('p', null, followsAt ? `Following ${follows.size} channels. ${[...follows.keys()].filter(l => info[l]?.live).length} live now.` : 'Loading the channels you follow')), h('button.btn', { onclick: signOut }, 'Sign out')),
+      !auth.chat && row('Chat', 'Your sign-in is from an older version, which couldn\'t send messages. Sign in again to chat in Rustream.', h('button.btn.main', { onclick: () => signIn(false) }, 'Sign in again')),
+      ADS(),
+    ];
+  }
   const input = h('input', { value: clientId, placeholder: 'Client ID', 'aria-label': 'Twitch Client ID', spellcheck: 'false', autocomplete: 'off' });
   const start = inBrowser => {
     const v = input.value.trim();
@@ -994,7 +1126,7 @@ function accountRows() {
     clientId = v; save(); signIn(inBrowser);
   };
   return [
-    row('Show the channels you follow', 'Sign in on Twitch\'s own page. The app never sees your password and can only read who you follow.'),
+    row('Show the channels you follow', 'Sign in on Twitch\'s own page. The app never sees your password. It can only see who you follow and send the chat messages you write.'),
     h('div.row', { style: 'display:block' }, h('b', null, 'One-time setup'), h('p.s', { style: 'margin:2px 0 12px' }, 'Twitch asks every app for a free Client ID.'),
       h('ol.steps', null,
         h('li', null, 'Open the developer console and sign in. Twitch requires two-factor authentication on your account for this.'),
@@ -1002,7 +1134,7 @@ function accountRows() {
         h('li', null, 'Choose Create, then Manage, and copy the Client ID into the box below.')),
       h('button.btn', { onclick: () => send('open', { url: 'https://dev.twitch.tv/console/apps/create' }) }, icon('out'), 'Open developer console')),
     h('form', { onsubmit: e => { e.preventDefault(); start(false); } }, h('div.addbar', null, input, h('button.btn.main', null, 'Sign in with Twitch')),
-      h('div', { style: 'padding-bottom:16px' }, h('button.btn', { type: 'button', onclick: () => start(true) }, 'Use my browser instead'), h('p.s', { style: 'margin-top:8px' }, 'Your browser is quicker if you are already signed in there. Signing in here also lets you chat.'))),
+      h('div', { style: 'padding-bottom:16px' }, h('button.btn', { type: 'button', onclick: () => start(true) }, 'Use my browser instead'), h('p.s', { style: 'margin-top:8px' }, 'Your browser is quicker if you are already signed in there. Signing in here also signs you in to Twitch\'s own chat and Drops.'))),
     ADS(),
   ];
 }
@@ -1069,7 +1201,7 @@ $('.mini-bar').addEventListener('pointerdown', e => {
 document.querySelectorAll('[data-win]').forEach(b => { b.onclick = () => send(b.dataset.win); });
 $('#titlebar').addEventListener('mousedown', e => { if (e.button || e.target.closest('button')) return; send(e.detail === 2 ? 'max' : 'drag'); });
 document.querySelectorAll('#edges b').forEach(b => b.addEventListener('mousedown', e => { if (!e.button) send('resize', { dir: b.dataset.dir }); }));
-for (const [sel, name] of Object.entries({ '#collapse': 'left', '#add': 'plus', '#back': 'left', '#fwd': 'right', '.s-icon': 'search', '#refresh': 'refresh', '#chat-close': 'x', '#mini-open': 'full', '#mini-close': 'x', '#fs-exit': 'shrink' })) setIcon($(sel), name);
+for (const [sel, name] of Object.entries({ '#collapse': 'left', '#add': 'plus', '#back': 'left', '#fwd': 'right', '.s-icon': 'search', '#refresh': 'refresh', '#chat-close': 'x', '#mini-open': 'full', '#mini-close': 'x', '#fs-exit': 'shrink', '#chat-send button': 'send' })) setIcon($(sel), name);
 $('#collapse').onclick = () => { S.narrow = !S.narrow; save(); layout(); };
 $('#add').onclick = () => q.focus();
 $('#nav-settings').onclick = () => go('settings');
@@ -1103,7 +1235,8 @@ window.onAuth = text => {
   drawAccount(); refresh();
 };
 if (APP.updated) toast('Updated to Rustream ' + APP.version);
-if (APP.updates && S.autoUpdate) setTimeout(checkUpdate, 4000);
+const lookForUpdate = () => { if (APP.updates && S.autoUpdate && !update.version) checkUpdate(); };
+setTimeout(lookForUpdate, 4000); setInterval(lookForUpdate, 12 * 3600e3);   // it may run for days now
 send('window');
 if (window.ipc) send('auth-load'); else window.onAuth(null);
 })();

@@ -8,7 +8,8 @@ use tao::event_loop::EventLoopProxy;
 use wry::{http::Request, WebView};
 
 /// Lets the embedded Twitch frames report on themselves.
-pub const FRAMES: &str = r#"if (window.top !== window) setInterval(() => {
+pub const FRAMES: &str = r#"if (window.top !== window) addEventListener('message', e => { if (e.data === 'selftest-full') document.body.requestFullscreen(); });
+if (window.top !== window) setInterval(() => {
   if (/twitch/.test(location.host)) document.cookie = 'rustreamtest=1; path=/; Secure; SameSite=None';
   const v = document.querySelector('video'), at = location.host + location.pathname;
   window.webkit?.messageHandlers?.ipc?.postMessage(JSON.stringify({ cmd: 'test', frame: at, cookies: document.cookie.split(';').filter(Boolean).map(c => c.split('=')[0].trim()).join(' ').slice(0, 120),
