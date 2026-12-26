@@ -502,6 +502,7 @@ const TABS = {
 };
 // Newest first. release.ps1 refuses a version that isn't in here.
 const NEWS = [
+  ['0.5.4', 'No more bar beside the video in full screen. Press C there to open the chat'],
   ['0.5.3', 'Chat starts open, and opens again after full screen', 'A button beside the video that opens the chat'],
   ['0.5.2', 'A button to close the chat, like on Twitch'],
   ['0.5.1', 'What\'s new, here in About'],
@@ -743,7 +744,6 @@ addEventListener('message', e => {
   if (e.origin !== 'https://player.twitch.tv' || e.source !== $('#tw iframe')?.contentWindow) return;
   const said = e.data?.rustream;
   if (said === 'full') setFull(!body.classList.contains('full'));
-  else if (said === 'move') peek();
   else if (said === 'touch') settle();
   else if (said === 'asking') looks = clear = going = 0;
   else if (said === 'clear' && starter) {
@@ -909,8 +909,7 @@ function layout() {
   if (route.page === 'drops') setTimeout(placeDrops);
   const put = (l, t, w, hh) => Object.assign(p, { left: l + 'px', top: t + 'px', width: w + 'px', height: hh + 'px' });
   if (!current) return;
-  const opener = (l, t) => Object.assign($('#chat-open').style, { left: l + 'px', top: t + 'px' });
-  if (body.classList.contains('full')) { put(0, 0, chatOpen ? W - 372 - 24 : body.classList.contains('peek') ? W - 54 : W, H); opener(W - 46, 12); return; }
+  if (body.classList.contains('full')) { put(0, 0, chatOpen ? W - 372 - 24 : W, H); return; }
   if (!on) { 
     // Twitch pauses a player much narrower than 300px
     const w = clamp(W * .27, 320, 440), hh = w * 9 / 16 + 40, m = route.page !== 'drops' && S.miniAt || { right: 22, bottom: 122 };
@@ -921,7 +920,8 @@ function layout() {
   const aw = W - left - chatW, ah = H - top - 94 - 24 - below;
   const w = Math.min(aw, ah * 16 / 9), hh = theatre ? ah : w * 9 / 16;
   const x = left + (aw - w) / 2;
-  put(theatre ? left : x, top, theatre ? aw : w, hh); opener(theatre ? left + aw + 10 : x + w + 10, top);
+  put(theatre ? left : x, top, theatre ? aw : w, hh);
+  Object.assign($('#chat-open').style, { left: (theatre ? left + aw : x + w) + 10 + 'px', top: top + 'px' });
   Object.assign(infoBar.style, { left: x + 4 + 'px', top: top + hh + 10 + 'px', width: w - 8 + 'px' });
   body.classList.toggle('narrow-info', w < 700);
 }
@@ -929,7 +929,7 @@ function setTheatre(on) { body.classList.toggle('theatre', on); drawTools(); lay
 function setFull(on) {
   if (on === body.classList.contains('full') || (on && !current)) return;
   if (on && route.page !== 'watch') go('watch', current);
-  body.classList.toggle('full', on); send('fullscreen', { on }); body.classList.remove('peek'); window.focus(); layout();
+  body.classList.toggle('full', on); send('fullscreen', { on }); window.focus(); layout();
   if (!on && S.chatOpens) setChat(true);
 }
 // The Twitch player's own full screen button toggles ours (frame.js), so there is one full screen mode.
@@ -1018,14 +1018,6 @@ function drawAmbient() {
 const chatBody = $('#chat-body');
 function showChat(on) { chatOpen = on; body.classList.toggle('chatting', on); }
 function setChat(on) { showChat(on); chatSync(); drawTools(); layout(); }
-// Full screen with the chat closed: moving the mouse makes room for the button that opens it.
-// It can't lie on the video, because Twitch pauses a player that is covered.
-let peekTimer;
-function peek() {
-  const full = body.classList.contains('full') && !chatOpen, was = body.classList.contains('peek');
-  clearTimeout(peekTimer); body.classList.toggle('peek', full); if (full !== was) layout();
-  if (full) peekTimer = setTimeout(() => { if ($('#chat-open').matches(':hover')) return peek(); body.classList.remove('peek'); layout(); }, 3000);
-}
 $('#chat-open').onclick = () => setChat(true);
 let sock = null, chatFor = null, room = '', sending = false, official = false, tries = 0, retry, pending = [], stick = true, frame = 0;
 function chatSync() {
