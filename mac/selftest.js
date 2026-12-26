@@ -20,6 +20,10 @@
     const button = () => $('#dock .tools button').title, was = button(); say('please press the keys'); await sleep(9000); say('sound button before and after the shortcut: ' + was + ', ' + button());
     send('drops-check'); await sleep(12000);
     for (const i of [1, 2]) { $('#tw iframe').contentWindow.postMessage('selftest-full', '*'); await sleep(5000); say('full screen from the Twitch player ' + i + ': ' + document.body.classList.contains('full') + ' ' + innerWidth + 'x' + innerHeight + ' of ' + screen.width + 'x' + screen.height); if (i === 1) await shot('2b-full'); }
+    const chat = () => 'chat ' + getComputedStyle($('#chat')).display + ', open button ' + getComputedStyle($('#chat-open')).display + ', ' + ($('#dock .big')?.title === 'Pause' ? 'playing' : 'paused');
+    say('after full screen: ' + chat()); $('#chat-close').click(); await sleep(6000); say('closed: ' + chat()); await shot('2c-chat-closed');
+    $('#dock .tools button:last-child').click(); await sleep(4000); say('full screen: ' + chat()); $('#tw iframe').contentWindow.postMessage('selftest-move', '*'); await sleep(1200); say('mouse moved: ' + chat()); await shot('2d-full-chat-closed'); await sleep(4000); say('mouse still: ' + chat());
+    $('#tw iframe').contentWindow.postMessage('selftest-full', '*'); await sleep(4000); say('left full screen: ' + chat()); $('#chat-close').click(); await sleep(500); $('#chat-open').click(); await sleep(500); say('opened with the button: ' + chat());
     $('#chat-mode').click(); await sleep(12000); await shot('3-twitch-chat'); $('#chat-mode').click();
     $('#nav button').click(); await sleep(3000); await shot('4-mini');
     all('#nav button')[3].click(); await sleep(14000);

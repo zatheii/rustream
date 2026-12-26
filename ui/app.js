@@ -32,6 +32,7 @@ const ICONS = {
   refresh: '<path d="M20 12a8 8 0 1 1-2.4-5.7M20 3.5v4.3h-4.3"/>',
   chat: '<path d="M4 5.5h16v11h-8.5L7 20.5v-4H4z"/>',
   away: '<path d="M4.500 5v14M8.500 12H20M15 7l5 5-5 5"/>',
+  back: '<path d="M19.500 5v14M15.500 12H4M9 7l-5 5 5 5"/>',
   send: '<path d="M4 12 20 4.500 15 20l-3.500-6.500zM11.500 13.500 20 4.500"/>',
   bell: '<path d="M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 1.500h-15zM10 20.500h4"/>', nobell: '<path d="M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 1.500h-15zM10 20.500h4M4 4l16 16"/>',
   play: '<path class="f" d="M7 4.5v15l12.5-7.5z"/>', pause: '<path class="f" d="M6.5 5h4v14h-4zM13.5 5h4v14h-4z"/>',
@@ -65,7 +66,7 @@ const NAME = /^[a-z0-9_]{2,25}$/i;
 const STARTERS = ['Caedrel', 'jynxzi', 'Gaules', 'LIRIK', 'ESLCS', 'LofiGirl', 'summit1g', 'shroud', 'tarik', 'xQc', 'ibai', 'KaiCenat'];
 const DEFAULTS = {
   quality: 'auto', startMuted: false, miniPlayer: true, pauseMinimized: false, volume: 60,
-  chat: true, chatSize: 14, chatTimes: false, chatAnimated: true, chatBadges: true, chatEvents: true,
+  chatOpens: true, chatSize: 14, chatTimes: false, chatAnimated: true, chatBadges: true, chatEvents: true,
   accent: '#a970ff', blur: 18, tint: 50, refraction: 70, ambient: true, glass: true, calm: false,
   startPage: 'home', onTop: false, details: true, refresh: 2, meter: true, narrow: false, design: 'glass', miniAt: null, autoUpdate: true,
   notify: true, quiet: [], background: true, told: false, adSound: 'quiet', adOver: true,
@@ -431,7 +432,7 @@ const TABS = {
     toggle('pauseMinimized', 'Pause when minimized'),
   ],
   Chat: () => [
-    toggle('chat', 'Show chat', 'Hiding chat also disconnects it, which saves memory.'),
+    toggle('chatOpens', 'Open chat with streams', 'Also opens it again after full screen. A closed chat is disconnected, which saves memory.'),
     range('chatSize', 'Text size', '', 12, 22, 'px'),
     toggle('chatTimes', 'Timestamps'),
     toggle('chatBadges', 'Badges', 'Marks the streamer, moderators, VIPs and subscribers.'),
@@ -501,6 +502,7 @@ const TABS = {
 };
 // Newest first. release.ps1 refuses a version that isn't in here.
 const NEWS = [
+  ['0.5.3', 'Chat starts open, and opens again after full screen', 'A button beside the video that opens the chat'],
   ['0.5.2', 'A button to close the chat, like on Twitch'],
   ['0.5.1', 'What\'s new, here in About'],
   ['0.5.0', 'Shortcuts that work in other apps and games', 'Volume per streamer', 'Quieter ads, and a notification when an ad is over', 'Turn the stream down while someone talks in Discord (Windows)', 'Drops alerts'],
@@ -598,7 +600,7 @@ function apply(key) {
   const c = body.classList;
   if (!DESIGNS[S.design]) S.design = 'glass';
   root.dataset.design = S.design;
-  c.toggle('flat', !glassy()); c.toggle('solid', glassy() && !S.glass); c.toggle('no-ambient', !S.ambient); c.toggle('calm', S.calm); c.toggle('chatting', S.chat);
+  c.toggle('flat', !glassy()); c.toggle('solid', glassy() && !S.glass); c.toggle('no-ambient', !S.ambient); c.toggle('calm', S.calm);
   if (!key || ['glass', 'refraction', 'blur', 'design'].includes(key)) lenses.forEach(fitLens);
   if (!key || key === 'onTop') send('top', { on: S.onTop });
   if (!key || key === 'background') { send('stay', { on: S.background }); $('.d-close').title = S.background ? 'Close, and keep running in the background' : ''; }
@@ -612,7 +614,8 @@ function apply(key) {
   if (key === 'perVolume' && S.perVolume && current) keepVolume();
   if (key === 'adSound') { lifted = false; sound(); drawTools(); }
   if (key === 'details' && S.details) refresh();
-  if (!key || key === 'chat' || key === 'design') { chatSync(); drawTools(); layout(); }
+  if (!key || key === 'chatOpens') setChat(S.chatOpens);
+  if (key === 'design') { chatSync(); drawTools(); layout(); }
   if (key === 'ambient') drawAmbient();
 }
 
@@ -681,6 +684,7 @@ $('#search').addEventListener('submit', e => {
 function closePops() { hideSuggest(); if (qualities) { qualities = false; drawTools(); } }
 
 /* ---------- player ---------- */
+let chatOpen = S.chatOpens;    // right now; the setting says how it starts
 let current = null, player = null, paused = false, muted = S.startMuted, startedAt = null, ready = false, script;
 const loadPlayer = () => script ||= new Promise((ok, no) => {
   const s = h('script', { src: 'https://player.twitch.tv/js/embed/v1.js', onload: ok, onerror: () => { script = null; s.remove(); no(); } });
@@ -688,6 +692,7 @@ const loadPlayer = () => script ||= new Promise((ok, no) => {
 });
 async function watch(login) {
   if (current === login) return;
+  if (!current) showChat(S.chatOpens);   // switching channels keeps the chat as it is
   current = login; paused = true; startedAt = null;   // until Twitch reports it is playing
   steady = 0; chosen = null; due = true; clearTimeout(backTimer); send('memory', { low: false }); backTimer = setTimeout(freeUp, 60000);
   body.classList.add('playing'); $('#mini-name').textContent = nameOf(login);
@@ -738,6 +743,7 @@ addEventListener('message', e => {
   if (e.origin !== 'https://player.twitch.tv' || e.source !== $('#tw iframe')?.contentWindow) return;
   const said = e.data?.rustream;
   if (said === 'full') setFull(!body.classList.contains('full'));
+  else if (said === 'move') peek();
   else if (said === 'touch') settle();
   else if (said === 'asking') looks = clear = going = 0;
   else if (said === 'clear' && starter) {
@@ -867,7 +873,7 @@ function drawTools() {
   const theatre = body.classList.contains('theatre');
   const b = (name, label, fn, on) => h('button', { class: 'icon-btn' + (on ? ' on' : ''), title: label, 'aria-label': label, onclick: fn }, icon(name));
   el.replaceChildren(b(silent() ? 'mute' : 'vol', silent() ? 'Unmute (M)' : 'Mute (M)', () => setMuted(!silent())), vol,
-    b('quality', 'Quality', openQuality), b('chat', S.chat ? 'Hide chat (C)' : 'Show chat (C)', () => change('chat', !S.chat), S.chat),
+    b('quality', 'Quality', openQuality), b('chat', chatOpen ? 'Hide chat (C)' : 'Show chat (C)', () => setChat(!chatOpen), chatOpen),
     b('theatre', 'Theatre mode (T)', () => { if (route.page !== 'watch') go('watch', current); setTheatre(!theatre); }, theatre), b('full', 'Full screen (F)', () => setFull(true)));
 }
 function openQuality() {
@@ -903,18 +909,19 @@ function layout() {
   if (route.page === 'drops') setTimeout(placeDrops);
   const put = (l, t, w, hh) => Object.assign(p, { left: l + 'px', top: t + 'px', width: w + 'px', height: hh + 'px' });
   if (!current) return;
-  if (body.classList.contains('full')) { put(0, 0, S.chat ? W - 372 - 24 : W, H); return; }
+  const opener = (l, t) => Object.assign($('#chat-open').style, { left: l + 'px', top: t + 'px' });
+  if (body.classList.contains('full')) { put(0, 0, chatOpen ? W - 372 - 24 : body.classList.contains('peek') ? W - 54 : W, H); opener(W - 46, 12); return; }
   if (!on) { 
     // Twitch pauses a player much narrower than 300px
     const w = clamp(W * .27, 320, 440), hh = w * 9 / 16 + 40, m = route.page !== 'drops' && S.miniAt || { right: 22, bottom: 122 };
     put(clamp(W - w - m.right, 12, W - w - 12), clamp(H - hh - m.bottom, 44, H - hh - 114), w, hh); return;
   }
-  const theatre = body.classList.contains('theatre'), chatW = S.chat ? 372 + 20 : 14;
+  const theatre = body.classList.contains('theatre'), chatW = chatOpen ? 372 + 20 : 58;
   const left = theatre ? 14 : (body.classList.contains('narrow') ? 68 : 264) + 30, top = theatre ? 39 : 98 + (suggest.hidden ? 0 : suggest.offsetHeight + 8), below = theatre ? 0 : 88;
   const aw = W - left - chatW, ah = H - top - 94 - 24 - below;
   const w = Math.min(aw, ah * 16 / 9), hh = theatre ? ah : w * 9 / 16;
   const x = left + (aw - w) / 2;
-  put(theatre ? left : x, top, theatre ? aw : w, hh);
+  put(theatre ? left : x, top, theatre ? aw : w, hh); opener(theatre ? left + aw + 10 : x + w + 10, top);
   Object.assign(infoBar.style, { left: x + 4 + 'px', top: top + hh + 10 + 'px', width: w - 8 + 'px' });
   body.classList.toggle('narrow-info', w < 700);
 }
@@ -922,7 +929,8 @@ function setTheatre(on) { body.classList.toggle('theatre', on); drawTools(); lay
 function setFull(on) {
   if (on === body.classList.contains('full') || (on && !current)) return;
   if (on && route.page !== 'watch') go('watch', current);
-  body.classList.toggle('full', on); send('fullscreen', { on }); window.focus(); layout();
+  body.classList.toggle('full', on); send('fullscreen', { on }); body.classList.remove('peek'); window.focus(); layout();
+  if (!on && S.chatOpens) setChat(true);
 }
 // The Twitch player's own full screen button toggles ours (frame.js), so there is one full screen mode.
 // This is for anything that still gets past it.
@@ -1008,9 +1016,20 @@ function drawAmbient() {
 
 /* ---------- chat ---------- */
 const chatBody = $('#chat-body');
+function showChat(on) { chatOpen = on; body.classList.toggle('chatting', on); }
+function setChat(on) { showChat(on); chatSync(); drawTools(); layout(); }
+// Full screen with the chat closed: moving the mouse makes room for the button that opens it.
+// It can't lie on the video, because Twitch pauses a player that is covered.
+let peekTimer;
+function peek() {
+  const full = body.classList.contains('full') && !chatOpen, was = body.classList.contains('peek');
+  clearTimeout(peekTimer); body.classList.toggle('peek', full); if (full !== was) layout();
+  if (full) peekTimer = setTimeout(() => { if ($('#chat-open').matches(':hover')) return peek(); body.classList.remove('peek'); layout(); }, 3000);
+}
+$('#chat-open').onclick = () => setChat(true);
 let sock = null, chatFor = null, room = '', sending = false, official = false, tries = 0, retry, pending = [], stick = true, frame = 0;
 function chatSync() {
-  const want = S.chat && current ? current + (official ? '#o' + (S.design === 'daylight') : '') : null;
+  const want = chatOpen && current ? current + (official ? '#o' + (S.design === 'daylight') : '') : null;
   if (want === chatFor) return;
   chatFor = want; tries = 0; clearTimeout(retry);
   if (sock) { const old = sock; sock = null; old.close(); }
@@ -1116,7 +1135,7 @@ chatBody.addEventListener('click', e => {
   const name = auth?.chat && e.target.closest('.msg > b'), box = $('#chat-text'); if (!name) return;
   box.value = (box.value.trimEnd() + ' @' + name.textContent + ' ').trimStart(); box.focus();
 });
-$('#chat-close').onclick = () => change('chat', false);
+$('#chat-close').onclick = () => setChat(false);
 
 /* ---------- Twitch account ---------- */
 const SCOPES = 'user:read:follows user:write:chat';
@@ -1335,7 +1354,7 @@ $('.mini-bar').addEventListener('pointerdown', e => {
 document.querySelectorAll('[data-win]').forEach(b => { b.onclick = () => send(b.dataset.win); });
 $('#titlebar').addEventListener('mousedown', e => { if (e.button || e.target.closest('button')) return; send(e.detail === 2 ? 'max' : 'drag'); });
 document.querySelectorAll('#edges b').forEach(b => b.addEventListener('mousedown', e => { if (!e.button) send('resize', { dir: b.dataset.dir }); }));
-for (const [sel, name] of Object.entries({ '#collapse': 'left', '#add': 'plus', '#back': 'left', '#fwd': 'right', '.s-icon': 'search', '#refresh': 'refresh', '#chat-close': 'away', '#mini-open': 'full', '#mini-close': 'x', '#fs-exit': 'shrink', '#chat-send button': 'send' })) setIcon($(sel), name);
+for (const [sel, name] of Object.entries({ '#collapse': 'left', '#add': 'plus', '#back': 'left', '#fwd': 'right', '.s-icon': 'search', '#refresh': 'refresh', '#chat-close': 'away', '#chat-open': 'back', '#mini-open': 'full', '#mini-close': 'x', '#fs-exit': 'shrink', '#chat-send button': 'send' })) setIcon($(sel), name);
 $('#collapse').onclick = () => { S.narrow = !S.narrow; save(); layout(); };
 $('#add').onclick = () => q.focus();
 $('#nav-settings').onclick = () => go('settings');
@@ -1354,7 +1373,7 @@ addEventListener('keydown', e => {
   else if (!current) return;
   else if (e.key === 'k' || (e.key === ' ' && !onButton)) { e.preventDefault(); playPause(); }
   else if (e.key === 'm') setMuted(!silent());
-  else if (e.key === 'c') change('chat', !S.chat);
+  else if (e.key === 'c') setChat(!chatOpen);
   else if (e.key === 'f') setFull(!body.classList.contains('full'));
   else if (e.key === 't' && route.page === 'watch') setTheatre(!body.classList.contains('theatre'));
 });

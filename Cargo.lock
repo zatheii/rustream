@@ -1733,7 +1733,7 @@ dependencies = [
 
 [[package]]
 name = "rustream"
-version = "0.5.2"
+version = "0.5.3"
 dependencies = [
  "block2",
  "muda",

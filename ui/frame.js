@@ -12,5 +12,11 @@ if (location.hostname === 'player.twitch.tv' && parent !== self) {
   for (const name of ['requestFullscreen', 'webkitRequestFullscreen', 'webkitRequestFullScreen']) if (name in Element.prototype) Element.prototype[name] = full;
   if ('webkitEnterFullscreen' in HTMLVideoElement.prototype) HTMLVideoElement.prototype.webkitEnterFullscreen = full;
   addEventListener('pointerdown', e => { if (e.isTrusted && !asking()) tell('touch'); }, true);
+  // Full screen shows its button for the chat while the mouse moves. The page moving under a still mouse doesn't count.
+  let moved = 0, spot = '';
+  addEventListener('pointermove', e => {
+    const at = e.screenX + ' ' + e.screenY; if (at === spot) return;
+    const first = !spot; spot = at; if (!first && Date.now() - moved > 300) { moved = Date.now(); tell('move'); }
+  }, true);
   addEventListener('message', e => { if (e.source === parent && e.data?.rustream === 'ask') tell(asking() ? 'asking' : 'clear'); });
 }

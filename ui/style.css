@@ -221,6 +221,9 @@ section.block>h2{margin-bottom:14px}
 .narrow-info #info .btn span{display:none}.narrow-info #info .btn{padding:0 11px}
 
 /* chat */
+/* Beside the video, never on it, see above */
+#chat-open{position:fixed;z-index:21;display:none;width:38px;height:38px;border-radius:calc(14px*var(--k));background:rgb(var(--hi)/.1)}
+.watch.playing:not(.chatting) #chat-open{display:grid}.full:not(.peek) #chat-open{display:none!important}
 #chat{position:fixed;z-index:21;right:var(--gap);top:calc(var(--bar) + 60px);bottom:calc(var(--dock) + var(--gap)*2);width:var(--chat);border-radius:calc(28px*var(--k));display:none;flex-direction:column;overflow:hidden}
 .watch.chatting #chat{display:flex}
 .chat-head{display:flex;align-items:center;gap:4px;padding:14px 12px 8px}
