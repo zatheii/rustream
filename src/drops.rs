@@ -14,6 +14,9 @@ use crate::platform::{self, shell_open};
 /// Hides Twitch's menus once signed in, and hands channel links to Rustream's player.
 const SCRIPT: &str = include_str!("../ui/drops.js");
 const WATCH: &str = "https://app.localhost/watch/";
+/// Looks for finished drops while the view stays hidden, and reports what it found by going here.
+const CHECK: &str = include_str!("../ui/drops-check.js");
+const FOUND: &str = "https://app.localhost/drops-found/";
 
 pub struct Drops {
     view: WebView,
@@ -50,6 +53,26 @@ fn channel(url: &str) -> Option<&str> {
 fn bounds(msg: &Value) -> Rect {
     let n = |key: &str| msg[key].as_f64().unwrap_or(0.0).max(0.0);
     Rect { position: LogicalPosition::new(n("x"), n("y")).into(), size: LogicalSize::new(n("w"), n("h")).into() }
+}
+
+/// Opens your progress out of sight. It reports once and is then closed again.
+pub fn check(main: &WebView, window: &Window, proxy: &EventLoopProxy<Value>) -> wry::Result<WebView> {
+    let found = proxy.clone();
+    platform::share(WebViewBuilder::new(), main)
+        .with_bounds(Rect { position: LogicalPosition::new(0, 0).into(), size: LogicalSize::new(1280, 800).into() })
+        .with_visible(false)
+        .with_focused(false)
+        .with_initialization_script(CHECK)
+        .with_navigation_handler(move |url| {
+            if let Some(list) = url.strip_prefix(FOUND) {
+                let _ = found.send_event(json!({ "cmd": "drops-found", "list": list.chars().take(8000).collect::<String>() }));
+                return false;
+            }
+            is_twitch(&url) || cfg!(target_os = "macos")
+        })
+        .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
+        .with_url(address("inventory"))
+        .build_as_child(&platform::parent(main, window))
 }
 
 impl Drops {

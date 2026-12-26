@@ -305,6 +305,7 @@ input[type=range]::-webkit-slider-thumb{appearance:none;width:22px;height:14px;b
 .code{font:700 30px/1.2 "Segoe UI Variable Display","Segoe UI",sans-serif;letter-spacing:.12em;user-select:text}
 .row .avatar.lg{width:52px;height:52px}
 .acts{display:flex;gap:10px;flex-wrap:wrap}
+.key{min-width:170px;font-variant-numeric:tabular-nums}.key.on{box-shadow:0 0 0 2px var(--accent)}
 .addbar{display:flex;gap:10px;padding:16px 0}
 .addbar input{flex:1;height:40px;border-radius:calc(16px*var(--k));background:var(--well);padding:0 15px;user-select:text;min-width:0}
 

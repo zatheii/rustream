@@ -1733,7 +1733,7 @@ dependencies = [
 
 [[package]]
 name = "rustream"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "block2",
  "muda",
@@ -1745,6 +1745,7 @@ dependencies = [
  "serde_json",
  "tao",
  "webview2-com",
+ "windows",
  "windows-core",
  "wry",
 ]

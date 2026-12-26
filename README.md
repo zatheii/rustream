@@ -37,7 +37,10 @@ The warnings appear because Rustream isn't signed with a paid Microsoft or Apple
 - Your followed channels, chat, a mini player and quality settings
 - Chat right in Rustream, or in Twitch's own chat
 - Tells you when someone you follow goes live, even with the window closed
-- A Drops page with your progress and the campaigns running now
+- Quieter or muted sound during ads, and a notification when the stream is back
+- A Drops page with your progress and the campaigns running now, and a notification when a drop is ready if you like
+- Shortcuts that work inside games: pause, mute, volume and next channel, with keys you choose
+- Remembers the volume for each streamer, and on Windows can turn a stream down while someone talks in Discord
 - Five designs: Liquid Glass, Classic, Midnight, Daylight and Arcade
 - Tells you when there is a new version. Windows installs it with one click; on a Mac it opens the download
 

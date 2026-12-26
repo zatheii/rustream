@@ -8,6 +8,8 @@ mod tray;
 mod update;
 #[cfg_attr(target_os = "macos", path = "usage_mac.rs")]
 mod usage;
+#[cfg_attr(target_os = "macos", path = "voice_mac.rs")]
+mod voice;
 #[cfg(target_os = "macos")]
 #[path = "mac.rs"]
 mod platform;
@@ -192,6 +194,8 @@ fn main() {
     let mut last = (false, false);
     let mut usage = usage::Usage::new();
     let mut drops: Option<drops::Drops> = None;
+    let mut check: Option<WebView> = None;
+    let mut listening: Option<voice::Voice> = None;
     let mut newer: Option<String> = None;
     event_loop.run(move |event, _, flow| {
         let _ = &context;
@@ -300,6 +304,28 @@ fn main() {
                 "drops-watch" => {
                     let _ = webview.evaluate_script(&format!("window.onDrops?.('watch',{})", msg["name"]));
                 }
+                "drops-check" => if check.is_none() {
+                    check = drops::check(&webview, &window, &drops_proxy).ok();
+                },
+                "drops-check-end" => check = None,
+                "drops-found" => {
+                    check = None;
+                    let _ = webview.evaluate_script(&format!("window.onDropsFound?.({})", msg["list"]));
+                }
+                "keys" => if let Some(tray) = &tray {
+                    let taken = tray.shortcuts(msg["list"].as_array().map_or(&[], |l| l));
+                    let _ = webview.evaluate_script(&format!("window.onKeysTaken?.({taken:?})"));
+                },
+                "key" => { let _ = webview.evaluate_script(&format!("window.onKey?.({})", msg["i"])); }
+                "voice" => {
+                    let on = msg["on"].as_bool().unwrap_or(false);
+                    if on != listening.is_some() {
+                        listening = on.then(|| voice::Voice::listen(&update_proxy));
+                    }
+                }
+                "voice-heard" => if listening.is_some() {
+                    let _ = webview.evaluate_script(&format!("window.onVoice?.({})", msg["on"]));
+                },
                 "update-check" => update::check(&update_proxy),
                 "update-install" => if let Some(version) = &newer {
                     update::install(&update_proxy, version.clone(), exe.clone());

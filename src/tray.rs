@@ -1,4 +1,4 @@
-//! The icon by the clock, notifications, starting with Windows, and opening only once.
+//! The icon by the clock, notifications, shortcuts, starting with Windows, and opening only once.
 
 use std::{cell::RefCell, path::{Path, PathBuf}, ptr::null};
 
@@ -68,6 +68,8 @@ extern "system" {
     fn SetMenuDefaultItem(menu: Handle, item: u32, by_position: u32) -> i32;
     fn TrackPopupMenu(menu: Handle, flags: u32, x: i32, y: i32, reserved: i32, window: Handle, rect: isize) -> i32;
     fn DestroyMenu(menu: Handle) -> i32;
+    fn RegisterHotKey(window: Handle, id: i32, mods: u32, key: u32) -> i32;
+    fn UnregisterHotKey(window: Handle, id: i32) -> i32;
 }
 #[link(name = "kernel32")]
 extern "system" {
@@ -127,7 +129,9 @@ unsafe extern "system" fn on_message(window: Handle, message: u32, w: usize, l: 
     const KEY_SELECT: u32 = 0x401;
     const NOTIFICATION_CLICKED: u32 = 0x405;
     let say = |event: Value| STATE.with_borrow(|s| if let Some(s) = s { let _ = s.proxy.send_event(event); });
+    const SHORTCUT: u32 = 0x312;
     match message {
+        SHORTCUT => say(json!({ "cmd": "key", "i": w })),
         OPEN_AGAIN => {
             if w == 1 {
                 say(json!({ "cmd": "show" }));
@@ -211,6 +215,20 @@ impl Tray {
             STATE.set(Some(State { proxy: proxy.clone(), data, taskbar_created, go: Value::Null }));
         }
         Self { picture: 0 }
+    }
+
+    /// Shortcuts that also work while another app is in front. Gives back the ones another app already has.
+    pub fn shortcuts(&self, keys: &[Value]) -> Vec<usize> {
+        let Some(window) = STATE.with_borrow(|s| s.as_ref().map(|s| s.data.window)) else { return vec![] };
+        for id in 0..16 {
+            unsafe { UnregisterHotKey(window, id) };
+        }
+        keys.iter().take(16).enumerate().filter(|(i, key)| {
+            let Some(code) = key["key"].as_u64().filter(|k| (1..255).contains(k)) else { return false };
+            let with = key["mods"].as_str().unwrap_or("");
+            let mods = [('a', 1), ('c', 2), ('s', 4), ('m', 8)].iter().filter(|(c, _)| with.contains(*c)).map(|(_, bit)| bit).sum();
+            unsafe { RegisterHotKey(window, *i as i32, mods, code as u32) == 0 }
+        }).map(|(i, _)| i).collect()
     }
 
     /// Windows shows this as a normal notification, and holds it back during games and Do Not Disturb.

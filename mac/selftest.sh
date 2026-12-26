@@ -14,6 +14,7 @@ open --env RUSTREAM_SELFTEST="$root/mac/selftest.js" --env RUSTREAM_SELFTEST_LOG
 for i in $(seq 1 2400); do
   sleep 0.25
   for name in $(sed -n 's/^shot //p' log.txt 2>/dev/null); do [ -e "$name.png" ] || screencapture -x "$name.png" || touch "$name.png"; done
+  if [ ! -e keys ] && grep -q '^please press the keys' log.txt 2>/dev/null; then touch keys; open -a Finder; sleep 1; osascript -e 'tell application "System Events" to key code 46 using {control down, option down}' 2>&1 | sed 's/^/keys: /' >> log.txt; sleep 1; open "$out/Test.app"; fi
   if [ ! -e dock ] && grep -q '^please click the Dock' log.txt 2>/dev/null; then touch dock; open "$out/Test.app"; fi
   grep -q '^done' log.txt 2>/dev/null && break
 done

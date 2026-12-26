@@ -67,11 +67,14 @@ const DEFAULTS = {
   chat: true, chatSize: 14, chatTimes: false, chatAnimated: true, chatBadges: true, chatEvents: true,
   accent: '#a970ff', blur: 18, tint: 50, refraction: 70, ambient: true, glass: true, calm: false,
   startPage: 'home', onTop: false, details: true, refresh: 2, meter: true, narrow: false, design: 'glass', miniAt: null, autoUpdate: true,
-  notify: true, quiet: [], background: true, told: false,
+  notify: true, quiet: [], background: true, told: false, adSound: 'quiet', adOver: true,
+  perVolume: true, volumes: {}, duck: 'off', dropsAlert: false, dropsTold: [], keysOn: true, keys: null,
 };
 const saved = window.SAVED || {};
 const S = { ...DEFAULTS, ...(saved.settings || {}) };
 if (!Array.isArray(S.quiet)) S.quiet = [];
+if (!Array.isArray(S.dropsTold)) S.dropsTold = [];
+if (!S.volumes || typeof S.volumes !== 'object') S.volumes = {};
 let channels = Array.isArray(saved.channels) ? saved.channels.filter(c => NAME.test(c)) : [...STARTERS];
 const avatars = saved.avatars || {};
 let clientId = typeof saved.clientId === 'string' ? saved.clientId : '';
@@ -179,7 +182,7 @@ async function face(login) {
     return [...new Uint8Array(await (await cv.convertToBlob()).arrayBuffer())];
   } catch { return undefined; }
 }
-window.onNotified = login => { if (NAME.test(login || '')) go('watch', login); else go('home'); };
+window.onNotified = login => { if (login === '#drops') { dropsTab = 'inventory'; go('drops'); } else if (NAME.test(login || '')) go('watch', login); else go('home'); };
 function setQuiet(login, quiet) { change('quiet', quiet ? [...S.quiet, login] : S.quiet.filter(l => l !== login)); drawInfo(); }
 
 const byViewers = (a, b) => (info[b].viewers || 0) - (info[a].viewers || 0);
@@ -249,7 +252,7 @@ function show(r) {
     drawPage();
   }
   $('#back').disabled = at === 0; $('#fwd').disabled = at === trail.length - 1;
-  closePops(); drawSidebar(); layout();
+  closePops(); drawSidebar(); layout(); syncKeys();
 }
 
 function drawPage(keep) {
@@ -419,6 +422,10 @@ const TABS = {
   Playback: () => [
     choice('quality', 'Preferred quality', 'Used when a stream starts, if the streamer offers it.', [['auto', 'Auto'], ['source', 'Source'], ['720', '720p'], ['480', '480p'], ['160', '160p']]),
     toggle('startMuted', 'Start streams muted'),
+    toggle('perVolume', 'Volume per streamer', 'Remembers how loud you like each channel.'),
+    choice('adSound', 'Sound during ads', 'Goes back to normal when the stream returns, or when you change the volume yourself.', [['same', 'Normal'], ['quiet', 'Quieter'], ['mute', 'Muted']]),
+    toggle('adOver', 'Tell me when an ad is over', 'If you switch to another window during an ad, a notification brings you back.'),
+    ...(APP.mac ? [] : [choice('duck', 'When someone talks in Discord', 'Turns the stream down until they stop. Discord\'s other sounds count too.', [['off', 'Off'], ['some', 'Quieter'], ['more', 'Much quieter']])]),
     toggle('miniPlayer', 'Mini player', 'Keep watching in a corner while you look around. When off, leaving a stream stops it.'),
     toggle('pauseMinimized', 'Pause when minimized'),
   ],
@@ -435,6 +442,7 @@ const TABS = {
     return [
       row('Tell me when someone goes live', `Checks every ${S.refresh === 1 ? 'minute' : S.refresh + ' minutes'}. Click a notification to watch.`, h('button.sw', { role: 'switch', 'data-key': 'notify', 'aria-checked': String(S.notify), 'aria-label': 'Tell me when someone goes live', onclick: () => { change('notify', !S.notify); drawPage(true); } })),
       row('Try it', APP.mac ? 'The first time, macOS asks whether Rustream may do this.' : 'If nothing appears, Windows may be holding notifications back for a game or Do Not Disturb.', h('button.btn', { onclick: () => list.length ? tellLive(list[0]) : send('notify', { title: 'Rustream', text: 'Notifications work', go: '' }) }, 'Show an example')),
+      toggle('dropsAlert', 'Tell me when a drop is ready', 'While you watch, Rustream looks at your progress on Twitch every 10 minutes. That takes some memory for a moment. You need to be signed in on the Drops page, and you claim the drop yourself.'),
       ...(S.notify && list.length ? [
         row('Channels', 'New ones start switched on.', h('div.acts', null, h('button.btn', { onclick: () => all(false) }, 'All on'), h('button.btn', { onclick: () => all(true) }, 'All off'))),
         ...list.map(l => h('div.row', { style: 'min-height:56px;padding:9px 0' }, avatar(l), h('div.l', null, h('b', null, nameOf(l))),
@@ -442,6 +450,13 @@ const TABS = {
       ] : []),
     ];
   },
+  Shortcuts: () => [
+    row('Shortcuts in other apps and games', 'Work while a stream is open, whatever is in front.', h('button.sw', { role: 'switch', 'data-key': 'keysOn', 'aria-checked': String(S.keysOn), 'aria-label': 'Shortcuts in other apps and games', onclick: () => { change('keysOn', !S.keysOn); drawPage(true); } })),
+    ...(S.keysOn ? [...KEYS.map(([name, label], i) => row(label, taken.has(i) ? 'Another app already uses this one. Choose a different one.' : '', h('div.acts', null,
+      h('button', { class: 'btn key' + (recording === name ? ' on' : ''), 'data-key': 'key-' + name, 'aria-label': label + ': ' + (recording === name ? 'press the keys you want' : keyText(keyOf(name))), onclick: () => record(recording === name ? null : name) }, recording === name ? 'Press the keys…' : keyText(keyOf(name))),
+      h('button.icon-btn', { title: 'Remove', 'aria-label': 'Remove the shortcut for ' + label, disabled: !keyOf(name), onclick: () => setKey(name, 0) }, icon('x'))))),
+      row('Start over', 'Brings back the shortcuts Rustream came with.', h('button.btn', { onclick: () => { recording = null; change('keys', null); drawPage(true); } }, 'Reset'))] : []),
+  ],
   Appearance: () => [
     designPicker(),
     row('Accent color', '', h('div.sws', null, Object.entries(ACCENTS).map(([name, c]) => h('button', { 'aria-label': name, title: name, 'aria-pressed': String(S.accent === c), style: `background:${c}`,
@@ -514,9 +529,55 @@ window.onUpdate = msg => {
   if (msg.state === 'error' && wanted && !$('.app-about')) toast(msg.text);
   if (msg.state === 'opened' && !$('.app-about')) toast('Your browser is downloading the update. Unzip it and drag Rustream into Applications');
 };
+/* ---------- shortcuts that also work in games ---------- */
+const KEYS = [['play', 'Play or pause'], ['mute', 'Mute or unmute'], ['down', 'Volume down'], ['up', 'Volume up'], ['next', 'Next live channel']];
+// The Mac wants the place of a key on the keyboard, Windows the key itself.
+const MAC_KEYS = Object.fromEntries(`KeyA0 KeyS1 KeyD2 KeyF3 KeyH4 KeyG5 KeyZ6 KeyX7 KeyC8 KeyV9 KeyB11 KeyQ12 KeyW13 KeyE14 KeyR15 KeyY16 KeyT17 Digit1:18 Digit2:19 Digit3:20 Digit4:21 Digit6:22 Digit5:23 Equal24 Digit9:25 Digit7:26 Minus27 Digit8:28 Digit0:29 BracketRight30 KeyO31 KeyU32 BracketLeft33 KeyI34 KeyP35 KeyL37 KeyJ38 Quote39 KeyK40 Semicolon41 Backslash42 Comma43 Slash44 KeyN45 KeyM46 Period47 Space49 Backquote50 NumpadDecimal65 NumpadMultiply67 NumpadAdd69 NumpadDivide75 NumpadEnter76 NumpadSubtract78 Numpad0:82 Numpad1:83 Numpad2:84 Numpad3:85 Numpad4:86 Numpad5:87 Numpad6:88 Numpad7:89 Numpad8:91 Numpad9:92 F5:96 F6:97 F7:98 F3:99 F8:100 F9:101 F11:103 F13:105 F16:106 F14:107 F10:109 F12:111 F15:113 Home115 PageUp116 F4:118 End119 F2:120 PageDown121 F1:122 ArrowLeft123 ArrowRight124 ArrowDown125 ArrowUp126`.split(' ').map(x => x.includes(':') ? x.split(':') : x.match(/(\D+)(\d+)/).slice(1)).map(([k, v]) => [k, +v]));
+const FIRST_KEYS = APP.mac
+  ? { play: { mods: 'ca', key: 35, name: 'P' }, mute: { mods: 'ca', key: 46, name: 'M' }, down: { mods: 'ca', key: 125, name: '↓' }, up: { mods: 'ca', key: 126, name: '↑' }, next: { mods: 'ca', key: 124, name: '→' } }
+  : { play: { mods: 'cs', key: 118, name: 'F7' }, mute: { mods: 'cs', key: 119, name: 'F8' }, down: { mods: 'cs', key: 120, name: 'F9' }, up: { mods: 'cs', key: 121, name: 'F10' }, next: { mods: 'cs', key: 122, name: 'F11' } };
+let recording = null, taken = new Set(), keysAt = '';
+const keyOf = name => { const k = S.keys?.[name]; return k === 0 ? null : k?.name && Number.isInteger(k.key) ? k : FIRST_KEYS[name]; };
+const keyText = k => k ? [...[['c', APP.mac ? '⌃' : 'Ctrl'], ['a', APP.mac ? '⌥' : 'Alt'], ['s', APP.mac ? '⇧' : 'Shift'], ['m', APP.mac ? '⌘' : 'Win']].filter(([m]) => k.mods.includes(m)).map(([, t]) => t), k.name].join(APP.mac ? ' ' : ' + ') : 'Not set';
+// Only taken from other apps while they can do something, or while you are choosing them.
+function syncKeys() {
+  if (route.page !== 'settings' || tab !== 'Shortcuts') recording = null;
+  const wanted = S.keysOn && !recording && (current || (route.page === 'settings' && tab === 'Shortcuts' && !hidden));
+  const list = wanted ? KEYS.map(([name]) => { const k = keyOf(name); return k ? { mods: k.mods, key: k.key } : { mods: '', key: 0 }; }) : [], at = JSON.stringify(list);
+  if (at !== keysAt) { keysAt = at; send('keys', { list }); }
+}
+window.onKeysTaken = list => {
+  const now = new Set(list.filter(i => KEYS[i] && keyOf(KEYS[i][0]))); if (String([...now]) === String([...taken])) return;
+  taken = now; if (route.page === 'settings' && tab === 'Shortcuts') drawPage(true);
+};
+window.onKey = i => {
+  if (!current) return;
+  ({ play: playPause, mute: () => setMuted(!silent()), down: () => louder(-5), up: () => louder(5), next: () => hop(1) })[KEYS[i]?.[0]]?.();
+};
+function setKey(name, key) {
+  const same = key && KEYS.map(([n]) => n).find(n => n !== name && keyOf(n)?.key === key.key && keyOf(n).mods === key.mods);
+  recording = null; change('keys', { ...S.keys, [name]: key, ...(same ? { [same]: 0 } : {}) }); drawPage(true);
+  if (same) toast(`${KEYS.find(([n]) => n === same)[1]} no longer has a shortcut`);
+}
+function record(name) { recording = name; syncKeys(); drawPage(true); }
+addEventListener('keydown', e => {
+  if (!recording) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  if (e.key === 'Escape') return record(null);
+  if (e.repeat || ['Control', 'Shift', 'Alt', 'AltGraph', 'Meta', 'CapsLock', 'NumLock', 'Dead', 'Unidentified', 'Process'].includes(e.key) && !/^(Key|Digit)/.test(e.code)) return;
+  const mods = (e.ctrlKey ? 'c' : '') + (e.altKey ? 'a' : '') + (e.shiftKey ? 's' : '') + (e.metaKey ? 'm' : ''), alone = /^(F\d+|Numpad.+|Pause|ScrollLock|Insert)$/.test(e.code);
+  if (!alone && !/[cam]/.test(mods)) return toast(`Hold ${APP.mac ? '⌃, ⌥ or ⌘' : 'Ctrl or Alt'} as well, so you can still type`);
+  if (e.code === 'F12' && !mods && !APP.mac) return toast('Windows keeps F12 for itself. Hold another key as well.');
+  const key = APP.mac ? MAC_KEYS[e.code] : e.keyCode; if (key == null || (!APP.mac && (key < 8 || key > 254 || key === 229))) return toast('That key can\'t be used');
+  const named = { Space: 'Space', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' }[e.code] || (/^(F\d+|Home|End|PageUp|PageDown|Insert|Delete|Pause|Tab|Enter|Backspace)$/.test(e.code) ? e.code : e.code.startsWith('Numpad') ? 'Num ' + ({ Add: '+', Subtract: '-', Multiply: '*', Divide: '/', Decimal: '.' }[e.code.slice(6)] || e.code.slice(6))
+    : !APP.mac && key >= 48 && key <= 90 ? String.fromCharCode(key) : /^(Key|Digit)/.test(e.code) ? e.code.at(-1) : e.key.length === 1 ? e.key.toUpperCase() : e.code);
+  setKey(recording, { mods, key, name: named });
+}, true);
+addEventListener('mousedown', e => { if (recording && !e.target.closest('.key')) record(null); });
+
 function settings() {
   return h('div.page', null, h('h1', null, 'Settings'), h('div.set', null,
-    h('div.set-nav', null, Object.keys(TABS).map(t => h('button', { 'data-key': 'tab-' + t, class: t === tab ? 'on' : '', 'aria-current': t === tab ? 'true' : null, onclick: () => { tab = t; drawPage(); } }, t))),
+    h('div.set-nav', null, Object.keys(TABS).map(t => h('button', { 'data-key': 'tab-' + t, class: t === tab ? 'on' : '', 'aria-current': t === tab ? 'true' : null, onclick: () => { tab = t; drawPage(); syncKeys(); } }, t))),
     h('div.panel', null, TABS[tab]())));
 }
 
@@ -534,6 +595,11 @@ function apply(key) {
   if (!key || key === 'refresh') scheduleRefresh();
   if (!key || key === 'meter') { $('#usage').hidden = true; measure(); }
   if (key === 'quality') applyQuality();
+  if (['keys', 'keysOn'].includes(key) || !key) syncKeys();
+  if (key === 'duck' || !key) listen();
+  if (key === 'dropsAlert') lookForDrops();
+  if (key === 'perVolume' && S.perVolume && current) keepVolume();
+  if (key === 'adSound') { lifted = false; sound(); drawTools(); }
   if (key === 'details' && S.details) refresh();
   if (!key || key === 'chat' || key === 'design') { chatSync(); drawTools(); layout(); }
   if (key === 'ambient') drawAmbient();
@@ -627,22 +693,23 @@ async function watch(login) {
     return;
   }
   if (current !== login) return;
-  begin();
+  if (S.perVolume && Number.isFinite(S.volumes[login])) S.volume = clamp(S.volumes[login], 0, 100);
+  adOff(); sound(); drawTools(); begin(); syncKeys(); listen(); lookForDrops();
   if (player) { player.setChannel(login); return; }
   player = new Twitch.Player('tw', { channel: login, width: '100%', height: '100%', parent: [location.hostname], autoplay: true, muted });
   const p = player, on = (ev, fn) => p.addEventListener(Twitch.Player[ev], () => p === player && fn());
   // The list of qualities isn't known yet. A wrong guess is ignored and put right once the stream is on.
-  on('READY', () => { p.setQuality({ auto: 'auto', source: 'chunked', 720: '720p60' }[S.quality] || S.quality + 'p30'); p.setVolume(S.volume / 100); p.setMuted(muted); setTimeout(() => { ready = p === player; }, 1500); });   // give it time to apply before we read it back
+  on('READY', () => { p.setQuality({ auto: 'auto', source: 'chunked', 720: '720p60' }[S.quality] || S.quality + 'p30'); sound(); setTimeout(() => { ready = p === player; }, 1500); });   // give it time to apply before we read it back
   on('PLAYING', () => { paused = false; drawKeys(); });
   on('PLAY', () => { paused = false; steady = 0; due = true; drawKeys(); });   // Twitch forgets the quality after a pause
   on('PAUSE', () => { paused = true; drawKeys(); });
 }
 function stop() {
-  settle();
+  settle(); ad = lifted = away = false;
   current = null; player = null; startedAt = null; ready = false;
   $('#tw').replaceChildren();
   body.classList.remove('playing', 'mini');
-  chatSync(); drawSidebar(); drawAmbient(); giveBack(); layout();
+  chatSync(); drawSidebar(); drawAmbient(); giveBack(); layout(); syncKeys(); listen(); lookForDrops();
 }
 const playPause = () => { settle(); if (player) { if (paused) player.play(); else player.pause(); } };
 // Twitch sometimes loads a stream but leaves it paused. Press play until it has really started,
@@ -665,7 +732,7 @@ addEventListener('message', e => {
   else if (said === 'clear' && starter) {
     if (player.isPaused()) { going = 0; if (++clear > 1) player.play(); }
     else {
-      player.setMuted(muted); looks = 0;   // Twitch mutes a stream that is waiting to start
+      sound(); looks = 0;   // Twitch mutes a stream that is waiting to start
       if (player.getDuration() === 0) going = 0; else if (++going > 2) settle();   // an ad isn't the stream yet
     }
   }
@@ -675,7 +742,39 @@ function hop(d) {
   const i = list.indexOf(current);
   go('watch', list[(i < 0 ? 0 : i + d + list.length) % list.length]);
 }
-function setMuted(m) { muted = m; player?.setMuted(m); drawTools(); }
+function setMuted(m) { muted = m; lifted = ad; sound(); drawTools(); }
+
+// Ads play as they are, but quieter if you like. Touching the volume during an ad brings the sound back for that ad.
+let ad = false, lifted = false, away = false, soundAt = 0, heard = 100;   // heard: the volume Twitch last played at
+const adSound = () => ad && !lifted ? S.adSound : 'same', silent = () => muted || adSound() === 'mute', loud = () => S.volume * (adSound() === 'quiet' ? .2 : 1) * voice;
+function sound() { if (player) { soundAt = Date.now(); player.setMuted(silent()); player.setVolume(loud() / 100); if (!silent()) heard = loud(); } }
+const keepVolume = () => { if (S.perVolume && current) S.volumes = { ...S.volumes, [current]: S.volume }; save(); };
+function louder(by) {
+  S.volume = clamp(Math.round(S.volume) + by, 0, 100); if (by > 0) muted = false;
+  lifted = ad; sound(); keepVolume(); drawTools();
+}
+
+// Someone is talking in Discord (voice.rs), so the stream makes room.
+let voice = 1, voiceTimer;
+function listen() { const on = !APP.mac && !!current && ['some', 'more'].includes(S.duck); send('voice', { on }); if (!on || voice < 1) window.onVoice(false); }
+window.onVoice = on => {
+  const to = on && current ? { some: .5, more: .2 }[S.duck] || 1 : 1; clearInterval(voiceTimer); if (to === voice) return;
+  const step = (to - voice) / (on ? 3 : 8);   // down at once, back up gently
+  voiceTimer = setInterval(() => { voice += step; if ((step < 0) === (voice <= to + .001) || Math.abs(voice - to) < .01) { voice = to; clearInterval(voiceTimer); } sound(); }, 60);
+};
+function adOff() { if (!ad) return; ad = lifted = away = false; sound(); drawTools(); }
+setInterval(() => {
+  if (!player || player.isPaused()) return;
+  if (player.getDuration() === 0) {   // only an ad has no length
+    if (!ad && player.getCurrentTime() > 0) { ad = true; sound(); drawTools(); }
+  } else if (ad) {
+    const left = away, login = current; adOff();
+    if (left && S.adOver) setTimeout(() => {   // unless another ad follows, or you are back already
+      if (ad || current !== login || paused || document.hasFocus()) return;
+      send('notify', { title: nameOf(login) + ' is back', text: 'The ad is over', go: login });
+    }, 1500);
+  }
+}, 500);
 // Changing the quality while an ad plays freezes the ad for good, and the stream never starts.
 // The player's length is 0 during an ad, so wait until it has been the stream for a moment.
 let steady = 0, chosen = null, due = true;
@@ -708,8 +807,10 @@ setInterval(() => {
     if (document.activeElement?.id === 'vol') return;
     const v = Math.round(player.getVolume() * 100), m = player.getMuted();
     if (player.isPaused() !== paused) { paused = !paused; drawKeys(); }
-    if (starter || paused) return;
-    if (Number.isFinite(v) && (Math.abs(v - S.volume) > 1 || m !== muted)) { S.volume = v; muted = m; save(); drawTools(); }
+    if (starter || paused || Date.now() - soundAt < 1000) return;
+    // While muted, Twitch keeps the volume it had, which can still be a quieter one.
+    const flipped = m !== silent(), moved = !m && Number.isFinite(v) && Math.abs(v - loud()) > 1 && !(flipped && Math.abs(v - heard) <= 1);
+    if (moved || flipped) { if (moved) { S.volume = v; voice = 1; clearInterval(voiceTimer); } muted = m; lifted = ad; sound(); keepVolume(); drawTools(); }
   } catch {}
 }, 2000);
 
@@ -744,16 +845,17 @@ function drawTools() {
       h('button.icon-btn', { title: 'Close quality', 'aria-label': 'Close quality', onclick: () => { qualities = false; drawTools(); } }, icon('x'))));
     return;
   }
-  const vol = h('input', { id: 'vol', type: 'range', min: 0, max: 100, value: muted ? 0 : S.volume, 'aria-label': 'Volume',
+  const vol = h('input', { id: 'vol', type: 'range', min: 0, max: 100, value: silent() ? 0 : S.volume, 'aria-label': 'Volume',
     oninput: () => {
-      S.volume = +vol.value; fillRange(vol); player?.setVolume(S.volume / 100);
-      if (muted && S.volume) { muted = false; player?.setMuted(false); setIcon(el.firstChild, 'vol'); }
-      save();
+      S.volume = +vol.value; fillRange(vol); lifted = ad;
+      if (muted && S.volume) muted = false;
+      sound(); setIcon(el.firstChild, silent() ? 'mute' : 'vol');
+      keepVolume();
     }, onchange: () => vol.blur() });
   fillRange(vol);
   const theatre = body.classList.contains('theatre');
   const b = (name, label, fn, on) => h('button', { class: 'icon-btn' + (on ? ' on' : ''), title: label, 'aria-label': label, onclick: fn }, icon(name));
-  el.replaceChildren(b(muted ? 'mute' : 'vol', muted ? 'Unmute (M)' : 'Mute (M)', () => setMuted(!muted)), vol,
+  el.replaceChildren(b(silent() ? 'mute' : 'vol', silent() ? 'Unmute (M)' : 'Mute (M)', () => setMuted(!silent())), vol,
     b('quality', 'Quality', openQuality), b('chat', S.chat ? 'Hide chat (C)' : 'Show chat (C)', () => change('chat', !S.chat), S.chat),
     b('theatre', 'Theatre mode (T)', () => { if (route.page !== 'watch') go('watch', current); setTheatre(!theatre); }, theatre), b('full', 'Full screen (F)', () => setFull(true)));
 }
@@ -816,6 +918,8 @@ function setFull(on) {
 document.addEventListener('fullscreenchange', () => { if (document.fullscreenElement) document.exitFullscreen().then(() => setFull(!body.classList.contains('full'))); });
 // Clicking the video moves the keyboard into Twitch's frame. Take it back so shortcuts keep working.
 addEventListener('blur', () => setTimeout(() => { if ($('#tw').contains(document.activeElement)) { document.activeElement.blur(); window.focus(); } }, 300));
+addEventListener('blur', () => setTimeout(() => { if (ad && !document.hasFocus()) away = true; }, 300));
+addEventListener('focus', () => { away = false; });
 addEventListener('resize', () => { layout(); hideSuggest(); });
 // Asks the web engine to release memory it isn't using: soon after starting up or closing a stream, and
 // every few minutes while watching, which stops it from slowly growing. The video doesn't drop frames from it.
@@ -853,6 +957,25 @@ window.onHidden = on => {
   }
   hidden = on; measure();
   if (!on) { paint(); if (Date.now() - refreshedAt > S.refresh * 60000) refresh(); }
+};
+
+/* ---------- finished drops ---------- */
+// Drops only move while you watch, so that is the only time to look.
+let dropsTimer = 0, dropsEnd, dropsAsked = false;
+function lookForDrops() {
+  if (!S.dropsAlert || !current) { clearInterval(dropsTimer); dropsTimer = 0; return; }
+  dropsTimer ||= setInterval(() => {
+    if (route.page === 'drops') return;
+    send('drops-check'); clearTimeout(dropsEnd); dropsEnd = setTimeout(() => send('drops-check-end'), 60000);
+  }, 10 * 60000);
+}
+window.onDropsFound = list => {
+  clearTimeout(dropsEnd);
+  let found; try { found = JSON.parse(decodeURIComponent(list)); } catch { return; }
+  if (found?.out && !dropsAsked) { dropsAsked = true; toast('Sign in on the Drops page to hear when a drop is ready'); }
+  const fresh = (Array.isArray(found?.ready) ? found.ready : []).filter(d => typeof d?.id === 'string' && !S.dropsTold.includes(d.id)); if (!fresh.length) return;
+  S.dropsTold = [...S.dropsTold, ...fresh.map(d => d.id)].slice(-60); save();
+  send('notify', { title: fresh.length > 1 ? `${fresh.length} drops are ready to claim` : 'A drop is ready to claim', text: fresh.map(d => [d.name, d.game].filter(Boolean).join(', ')).filter(Boolean).slice(0, 3).join('\n') || 'Click to see it', go: '#drops' });
 };
 
 /* ---------- ambient background ---------- */
@@ -1219,7 +1342,7 @@ addEventListener('keydown', e => {
   else if (e.key === 'Escape') { if (body.classList.contains('full')) setFull(false); else if (body.classList.contains('theatre')) setTheatre(false); else closePops(); }
   else if (!current) return;
   else if (e.key === 'k' || (e.key === ' ' && !onButton)) { e.preventDefault(); playPause(); }
-  else if (e.key === 'm') setMuted(!muted);
+  else if (e.key === 'm') setMuted(!silent());
   else if (e.key === 'c') change('chat', !S.chat);
   else if (e.key === 'f') setFull(!body.classList.contains('full'));
   else if (e.key === 't' && route.page === 'watch') setTheatre(!body.classList.contains('theatre'));

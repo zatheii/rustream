@@ -42,28 +42,37 @@ extern "system" {
     fn K32GetProcessMemoryInfo(process: Handle, memory: *mut Memory, size: u32) -> i32;
 }
 
-/// This process and every WebView2 process below it.
-fn family() -> Vec<u32> {
+/// Name, id and parent of everything that is running.
+fn each(mut tell: impl FnMut(&str, u32, u32)) {
     const PROCESSES: u32 = 2;
-    let mut found = vec![std::process::id()];
-    let mut web = Vec::new();
     unsafe {
         let snapshot = CreateToolhelp32Snapshot(PROCESSES, 0);
         if snapshot == -1 {
-            return found;
+            return;
         }
         let mut entry: Entry = std::mem::zeroed();
         entry.size = size_of::<Entry>() as u32;
         let mut more = Process32FirstW(snapshot, &mut entry);
         while more != 0 {
             let len = entry.name.iter().position(|c| *c == 0).unwrap_or(entry.name.len());
-            if String::from_utf16_lossy(&entry.name[..len]).eq_ignore_ascii_case("msedgewebview2.exe") {
-                web.push((entry.pid, entry.parent));
-            }
+            tell(&String::from_utf16_lossy(&entry.name[..len]), entry.pid, entry.parent);
             more = Process32NextW(snapshot, &mut entry);
         }
         CloseHandle(snapshot);
     }
+}
+
+pub fn named(names: &[&str]) -> Vec<u32> {
+    let mut found = vec![];
+    each(|name, pid, _| if names.iter().any(|n| n.eq_ignore_ascii_case(name)) { found.push(pid) });
+    found
+}
+
+/// This process and every WebView2 process below it.
+fn family() -> Vec<u32> {
+    let mut found = vec![std::process::id()];
+    let mut web = Vec::new();
+    each(|name, pid, parent| if name.eq_ignore_ascii_case("msedgewebview2.exe") { web.push((pid, parent)) });
     let mut next = 0;
     while next < found.len() {
         let parent = found[next];
