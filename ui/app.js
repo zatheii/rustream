@@ -502,6 +502,7 @@ const TABS = {
 };
 // Newest first. release.ps1 refuses a version that isn't in here.
 const NEWS = [
+  ['0.5.5', 'A button inside the player that opens the chat in full screen'],
   ['0.5.4', 'No more bar beside the video in full screen. Press C there to open the chat'],
   ['0.5.3', 'Chat starts open, and opens again after full screen', 'A button beside the video that opens the chat'],
   ['0.5.2', 'A button to close the chat, like on Twitch'],
@@ -737,13 +738,18 @@ function begin() {
   settle(); looks = going = clear = 0;
   starter = setInterval(() => {
     if (!player || ++looks > 25) return settle();
-    $('#tw iframe')?.contentWindow.postMessage({ rustream: 'ask' }, 'https://player.twitch.tv');
+    tellFrame({ rustream: 'ask' });
   }, 1000);
 }
+const tellFrame = what => $('#tw iframe')?.contentWindow.postMessage(what, 'https://player.twitch.tv');
+// Full screen has no room beside the video, so there the button to open the chat is in the player's own row (frame.js).
+const chatButton = () => tellFrame({ rustream: 'chat-button', on: body.classList.contains('full') && !chatOpen });
 addEventListener('message', e => {
   if (e.origin !== 'https://player.twitch.tv' || e.source !== $('#tw iframe')?.contentWindow) return;
   const said = e.data?.rustream;
   if (said === 'full') setFull(!body.classList.contains('full'));
+  else if (said === 'chat') setChat(true);
+  else if (said === 'hello') chatButton();
   else if (said === 'touch') settle();
   else if (said === 'asking') looks = clear = going = 0;
   else if (said === 'clear' && starter) {
@@ -929,7 +935,7 @@ function setTheatre(on) { body.classList.toggle('theatre', on); drawTools(); lay
 function setFull(on) {
   if (on === body.classList.contains('full') || (on && !current)) return;
   if (on && route.page !== 'watch') go('watch', current);
-  body.classList.toggle('full', on); send('fullscreen', { on }); window.focus(); layout();
+  body.classList.toggle('full', on); send('fullscreen', { on }); window.focus(); layout(); chatButton();
   if (!on && S.chatOpens) setChat(true);
 }
 // The Twitch player's own full screen button toggles ours (frame.js), so there is one full screen mode.
@@ -1017,7 +1023,7 @@ function drawAmbient() {
 /* ---------- chat ---------- */
 const chatBody = $('#chat-body');
 function showChat(on) { chatOpen = on; body.classList.toggle('chatting', on); }
-function setChat(on) { showChat(on); chatSync(); drawTools(); layout(); }
+function setChat(on) { showChat(on); chatSync(); drawTools(); layout(); chatButton(); }
 $('#chat-open').onclick = () => setChat(true);
 let sock = null, chatFor = null, room = '', sending = false, official = false, tries = 0, retry, pending = [], stick = true, frame = 0;
 function chatSync() {

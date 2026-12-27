@@ -23,6 +23,7 @@
     const chat = () => 'chat ' + getComputedStyle($('#chat')).display + ', open button ' + getComputedStyle($('#chat-open')).display + ', ' + ($('#dock .big')?.title === 'Pause' ? 'playing' : 'paused');
     say('after full screen: ' + chat()); $('#chat-close').click(); await sleep(6000); say('closed: ' + chat()); await shot('2c-chat-closed');
     $('#dock .tools button:last-child').click(); await sleep(4000); say('full screen: ' + chat()); say('video fills the screen: ' + ($('#player').offsetWidth === innerWidth && $('#player').offsetHeight === innerHeight)); await shot('2d-full-chat-closed');
+    $('#tw iframe').contentWindow.postMessage('selftest-chat', '*'); await sleep(4000); say('chat button in the player: ' + chat() + ', still full: ' + document.body.classList.contains('full'));
     $('#tw iframe').contentWindow.postMessage('selftest-full', '*'); await sleep(4000); say('left full screen: ' + chat()); $('#chat-close').click(); await sleep(500); $('#chat-open').click(); await sleep(500); say('opened with the button: ' + chat());
     $('#chat-mode').click(); await sleep(12000); await shot('3-twitch-chat'); $('#chat-mode').click();
     $('#nav button').click(); await sleep(3000); await shot('4-mini');
