@@ -34,8 +34,10 @@ The warnings appear because Rustream isn't signed with a paid Microsoft or Apple
 
 ## What it does
 
-- Your followed channels, chat, a mini player and quality settings
-- Chat right in Rustream, or in Twitch's own chat
+- Your followed channels, chat, a mini player and quality settings, with your favorites on top
+- A floating player that stays above your other apps
+- Chat right in Rustream with 7TV, BTTV and FFZ emotes, or in Twitch's own chat
+- Goes along when your streamer raids someone, if you like
 - Tells you when someone you follow goes live, even with the window closed
 - Quieter or muted sound during ads, and a notification when the stream is back
 - A Drops page with your progress and the campaigns running now, and a notification when a drop is ready if you like
