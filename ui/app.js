@@ -502,6 +502,7 @@ const TABS = {
 };
 // Newest first. release.ps1 refuses a version that isn't in here.
 const NEWS = [
+  ['0.5.6', 'Changes so Windows Defender has less reason to mistake Rustream for a virus'],
   ['0.5.5', 'A button inside the player that opens the chat in full screen'],
   ['0.5.4', 'No more bar beside the video in full screen. Press C there to open the chat'],
   ['0.5.3', 'Chat starts open, and opens again after full screen', 'A button beside the video that opens the chat'],

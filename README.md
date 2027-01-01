@@ -48,7 +48,7 @@ The warnings appear because Rustream isn't signed with a paid Microsoft or Apple
 
 Mac, with [Rust](https://rustup.rs) and Xcode's command line tools: `bash mac/bundle.sh`
 
-Windows: `build.ps1` expects Rust and [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) in a `.toolchain` folder.
+Windows, with [Rust](https://rustup.rs) and Visual Studio's C++ build tools: `cargo build --release --target x86_64-pc-windows-msvc`. GitHub builds the releases [the same way](.github/workflows/windows.yml).
 
 ---
 

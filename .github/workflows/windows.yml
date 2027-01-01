@@ -1,0 +1,44 @@
+# Builds the Windows version with Microsoft's compiler. release.ps1 fetches the result and signs it for the updater.
+name: Windows
+on:
+  push:
+    branches: [windows]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo build --release --locked --target x86_64-pc-windows-msvc
+      - shell: pwsh
+        run: |
+          New-Item -ItemType Directory out | Out-Null
+          Copy-Item target/x86_64-pc-windows-msvc/release/rustream.exe out/Rustream.exe
+          (Get-Item out/Rustream.exe).VersionInfo | Format-List *
+          Get-FileHash out/Rustream.exe | Format-List
+      - uses: actions/upload-artifact@v4
+        with: { name: Rustream-windows, path: out/Rustream.exe, if-no-files-found: error }
+      # Does Defender mistake it for malware? GitHub's machines skip whole drives and the cloud check, so turn those back on first.
+      - shell: pwsh
+        continue-on-error: true
+        run: |
+          (Get-MpPreference).ExclusionPath | ForEach-Object { Remove-MpPreference -ExclusionPath $_ }
+          Set-MpPreference -MAPSReporting Advanced -SubmitSamplesConsent SendSafeSamples -DisableRealtimeMonitoring $false -DisableBlockAtFirstSeen $false
+          Start-Sleep 15
+          $p = Get-MpPreference; $s = Get-MpComputerStatus
+          "real-time $($s.RealTimeProtectionEnabled), cloud $($p.MAPSReporting), skipped folders '$($p.ExclusionPath)', definitions $($s.AntivirusSignatureVersion)"
+          $mp = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
+          & $mp -ValidateMapsConnection
+          New-Item -ItemType Directory "$env:USERPROFILE\new", "$env:USERPROFILE\old" | Out-Null
+          Copy-Item out/Rustream.exe "$env:USERPROFILE\new\Rustream.exe"
+          Invoke-WebRequest "https://github.com/$env:GITHUB_REPOSITORY/releases/latest/download/Rustream.exe" -OutFile "$env:USERPROFILE\old\Rustream.exe"
+          foreach ($which in 'new', 'old') {
+            "--- $which"
+            & $mp -Scan -ScanType 3 -File "$env:USERPROFILE\$which\Rustream.exe" -DisableRemediation
+            "exit code $LASTEXITCODE (0 = nothing found), still there: $(Test-Path "$env:USERPROFILE\$which\Rustream.exe")"
+          }
+          Get-MpThreatDetection | Format-List ThreatID, Resources, InitialDetectionTime
+          Get-MpThreat | Format-List ThreatName, Resources

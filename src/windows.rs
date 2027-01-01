@@ -10,12 +10,15 @@ use wry::{
 
 use crate::{File, CSP};
 
-/// Microsoft's WebView2 loader, unpacked at startup so the app ships as one file.
+/// Microsoft's WebView2 loader. Releases have it built in. The local toolchain can't do that,
+/// so local builds unpack it at startup to stay one file.
+#[cfg(target_env = "gnu")]
 const LOADER: &[u8] = include_bytes!("../assets/WebView2Loader.dll");
 
 /// Where Rustream's own page lives. Only this page may send commands.
 const HOME: &str = "https://app.localhost/";
 
+#[cfg(target_env = "gnu")]
 #[link(name = "kernel32")]
 extern "system" {
     fn LoadLibraryW(name: *const u16) -> isize;
@@ -74,6 +77,13 @@ pub fn data_dir() -> PathBuf {
         .unwrap_or_else(|| fail("Rustream couldn't create its data folder. Move the app to a folder you can write to and open it again."))
 }
 
+#[cfg(not(target_env = "gnu"))]
+pub fn prepare(dir: &Path) {
+    // Left behind by versions up to 0.5.5
+    let _ = fs::remove_file(dir.join("WebView2Loader.dll"));
+}
+
+#[cfg(target_env = "gnu")]
 pub fn prepare(dir: &Path) {
     let path = dir.join("WebView2Loader.dll");
     if fs::read(&path).map_or(true, |b| b != LOADER) {

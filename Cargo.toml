@@ -1,6 +1,6 @@
 [package]
 name = "rustream"
-version = "0.5.5"
+version = "0.5.6"
 repository = "https://github.com/zatheii/rustream"
 edition = "2021"
 description = "A liquid glass Twitch viewer"
@@ -23,6 +23,9 @@ objc2-foundation = "0.3"
 objc2-user-notifications = "0.3"
 objc2-web-kit = "0.3"
 security-framework = "3"
+
+[build-dependencies]
+embed-resource = "3"
 
 [features]
 # Lets the Mac build check itself on GitHub's machines. Never in a release.
