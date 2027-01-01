@@ -1747,7 +1747,7 @@ dependencies = [
 
 [[package]]
 name = "rustream"
-version = "0.5.6"
+version = "0.6.0"
 dependencies = [
  "block2",
  "embed-resource",

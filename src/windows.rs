@@ -2,7 +2,7 @@
 
 use std::{borrow::Cow, fs, os::windows::ffi::OsStrExt, path::{Path, PathBuf}};
 
-use tao::{platform::windows::{IconExtWindows, WindowBuilderExtWindows}, window::{Icon, Window, WindowBuilder}};
+use tao::{dpi::PhysicalSize, platform::windows::{IconExtWindows, WindowBuilderExtWindows}, window::{Icon, Window, WindowBuilder}};
 use wry::{
     http::{header, Response},
     MemoryUsageLevel, WebView, WebViewBuilder, WebViewBuilderExtWindows, WebViewExtWindows,
@@ -131,8 +131,13 @@ pub fn clear_secret(path: &Path) {
     let _ = fs::remove_file(path);
 }
 
+pub fn size(window: &Window) -> PhysicalSize<u32> {
+    window.inner_size()
+}
+
 pub fn style(window: WindowBuilder) -> WindowBuilder {
-    window.with_decorations(false).with_undecorated_shadow(true).with_window_icon(Icon::from_resource(1, None).ok())
+    let icon = |size: u32| Icon::from_resource(1, Some((size, size).into())).ok();   // title bar size, and taskbar and Alt+Tab
+    window.with_decorations(false).with_undecorated_shadow(true).with_window_icon(icon(32)).with_taskbar_icon(icon(256))
 }
 
 /// Shows Rustream's page, and returns the address commands may come from.

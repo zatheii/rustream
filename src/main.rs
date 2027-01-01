@@ -23,7 +23,7 @@ use platform::{data_dir, fail, save_memory, shell_open};
 
 use serde_json::{json, Value};
 use tao::{
-    dpi::LogicalSize,
+    dpi::{LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize},
     event::{Event, StartCause, WindowEvent},
     event_loop::{ControlFlow, DeviceEventFilter, EventLoopBuilder},
     window::{Fullscreen, ResizeDirection, Window, WindowBuilder},
@@ -40,8 +40,8 @@ const FRAME: &str = include_str!("../ui/frame.js");
 const CSP: &str = "default-src 'none'; \
     script-src 'self' https://player.twitch.tv https://embed.twitch.tv; \
     style-src 'self' 'unsafe-inline'; \
-    img-src 'self' data: https://static-cdn.jtvnw.net; \
-    connect-src https://id.twitch.tv https://api.twitch.tv https://decapi.me https://static-cdn.jtvnw.net wss://irc-ws.chat.twitch.tv; \
+    img-src 'self' data: https://static-cdn.jtvnw.net https://cdn.7tv.app https://cdn.betterttv.net https://cdn.frankerfacez.com; \
+    connect-src https://id.twitch.tv https://api.twitch.tv https://decapi.me https://static-cdn.jtvnw.net wss://irc-ws.chat.twitch.tv wss://eventsub.wss.twitch.tv https://7tv.io https://api.betterttv.net https://api.frankerfacez.com; \
     frame-src https://player.twitch.tv https://embed.twitch.tv https://www.twitch.tv; \
     base-uri 'none'; form-action 'none'";
 
@@ -73,11 +73,106 @@ fn save_window(window: &Window, path: &Path) {
     let max = window.is_maximized();
     state["max"] = json!(max);
     if !max && window.fullscreen().is_none() {
-        let size = window.inner_size().to_logical::<f64>(window.scale_factor());
+        let size = platform::size(window).to_logical::<f64>(window.scale_factor());
         state["w"] = json!(size.width);
         state["h"] = json!(size.height);
     }
     write_json(path, &state);
+}
+
+const MIN_SIZE: LogicalSize<f64> = LogicalSize::new(940.0, 620.0);
+
+/// The floating player: the same window, small and above other apps. This is what it goes back to.
+struct Float {
+    max: bool,
+    place: Option<(PhysicalPosition<i32>, PhysicalSize<u32>)>,
+}
+
+/// The bar above the video and the edge around it, as in style.css.
+fn float_size(width: f64) -> LogicalSize<f64> {
+    let width = width.clamp(360.0, 1600.0).round();
+    LogicalSize::new(width, ((width - 10.0) * 9.0 / 16.0 + 45.0).round())
+}
+
+impl Float {
+    fn start(window: &Window, path: &Path) -> Self {
+        window.set_fullscreen(None);
+        save_window(window, path);
+        let max = window.is_maximized();
+        #[cfg(windows)]
+        if max {
+            window.set_maximized(false);
+        }
+        // A Mac leaves the maximized size slowly, so there the saved size is used.
+        let place = (!max || cfg!(windows)).then(|| window.outer_position().ok().map(|at| (at, platform::size(window)))).flatten();
+        let last = read_json(path)["float"].clone();
+        let size = float_size(last["w"].as_f64().unwrap_or(480.0));
+        let scale = window.scale_factor();
+        let big = size.to_physical::<i32>(scale);
+        let on_screen = |p: &PhysicalPosition<i32>| {
+            let (x, y) = (p.x + big.width / 2, p.y + big.height / 2);
+            window.available_monitors().any(|m| {
+                let (at, size) = (m.position(), m.size());
+                x >= at.x && y >= at.y && x < at.x + size.width as i32 && y < at.y + size.height as i32
+            })
+        };
+        let at = last["x"].as_i64().zip(last["y"].as_i64()).map(|(x, y)| PhysicalPosition::new(x as i32, y as i32)).filter(on_screen).or_else(|| {
+            // The first time: bottom right, above the taskbar
+            let (screen, gap) = (window.current_monitor()?, LogicalPosition::new(24.0, 72.0).to_physical::<i32>(scale));
+            let (at, size) = (screen.position(), screen.size());
+            Some(PhysicalPosition::new(at.x + size.width as i32 - big.width - gap.x, at.y + size.height as i32 - big.height - gap.y))
+        });
+        window.set_min_inner_size(Some(float_size(0.0)));
+        window.set_inner_size(size);
+        if let Some(at) = at {
+            window.set_outer_position(at);
+        }
+        window.set_always_on_top(true);
+        window.set_visible_on_all_workspaces(true);
+        Self { max, place }
+    }
+
+    /// Remembers where it was for the next time.
+    fn save(window: &Window, path: &Path) {
+        if window.is_minimized() || window.is_maximized() {
+            return;
+        }
+        if let Ok(at) = window.outer_position() {
+            let mut state = read_json(path);
+            if !state.is_object() {
+                state = json!({});
+            }
+            state["float"] = json!({ "x": at.x, "y": at.y, "w": platform::size(window).to_logical::<f64>(window.scale_factor()).width });
+            write_json(path, &state);
+        }
+    }
+
+    fn end(self, window: &Window, path: &Path, top: bool) {
+        Self::save(window, path);
+        if window.is_maximized() {
+            window.set_maximized(false);
+        }
+        window.set_visible_on_all_workspaces(false);
+        window.set_always_on_top(top);
+        match self.place {
+            Some((at, size)) => {
+                window.set_outer_position(at);
+                window.set_inner_size(size);
+            }
+            None => window.set_inner_size(window_size(&read_json(path))),
+        }
+        window.set_min_inner_size(Some(MIN_SIZE));
+        if self.max {
+            window.set_maximized(true);
+        }
+    }
+}
+
+fn window_size(saved: &Value) -> LogicalSize<f64> {
+    LogicalSize::new(
+        saved["w"].as_f64().unwrap_or(1420.0).clamp(940.0, 7680.0),
+        saved["h"].as_f64().unwrap_or(860.0).clamp(620.0, 4320.0),
+    )
 }
 
 /// Closing the window only hides it while Rustream keeps running in the background.
@@ -117,15 +212,11 @@ fn main() {
     let mut tray = Some(tray::Tray::new(&dir, &proxy));
 
     let win = read_json(&window_file);
-    let size = LogicalSize::new(
-        win["w"].as_f64().unwrap_or(1420.0).clamp(940.0, 7680.0),
-        win["h"].as_f64().unwrap_or(860.0).clamp(620.0, 4320.0),
-    );
     let window = platform::style(WindowBuilder::new())
         .with_title("Rustream")
         .with_background_color((24, 18, 32, 255))
-        .with_inner_size(size)
-        .with_min_inner_size(LogicalSize::new(940.0, 620.0))
+        .with_inner_size(window_size(&win))
+        .with_min_inner_size(MIN_SIZE)
         .with_maximized(win["max"].as_bool().unwrap_or(false))
         .with_visible(!hidden)
         .build(&event_loop)
@@ -192,6 +283,7 @@ fn main() {
     // Whether closing the window keeps Rustream running. The page sends the setting.
     let mut stay = false;
     let mut last = (false, false);
+    let mut float: Option<Float> = None;
     let mut usage = usage::Usage::new();
     let mut drops: Option<drops::Drops> = None;
     let mut check: Option<WebView> = None;
@@ -205,7 +297,9 @@ fn main() {
                 let _ = update_proxy.send_event(json!({ "cmd": "close" }));
             }
             Event::LoopDestroyed => {
-                if !hidden {
+                if float.is_some() {
+                    Float::save(&window, &window_file);
+                } else if !hidden {
                     save_window(&window, &window_file);
                 }
                 tray = None;
@@ -252,7 +346,9 @@ fn main() {
                         return;
                     }
                     window.set_fullscreen(None);
-                    save_window(&window, &window_file);
+                    if float.is_none() {
+                        save_window(&window, &window_file);
+                    }
                     hidden = true;
                     show(&window, &webview, false);
                 }
@@ -273,6 +369,16 @@ fn main() {
                 "fullscreen" => window.set_fullscreen(
                     msg["on"].as_bool().unwrap_or(false).then(|| Fullscreen::Borderless(None)),
                 ),
+                "float" => if msg["on"].as_bool().unwrap_or(false) {
+                    if float.is_none() {
+                        float = Some(Float::start(&window, &window_file));
+                    }
+                } else if let Some(open) = float.take() {
+                    open.end(&window, &window_file, msg["top"].as_bool().unwrap_or(false));
+                },
+                "float-fit" => if float.is_some() {
+                    window.set_inner_size(float_size(platform::size(&window).to_logical::<f64>(window.scale_factor()).width));
+                },
                 "top" => window.set_always_on_top(msg["on"].as_bool().unwrap_or(false)),
                 "open" => {
                     if let Some(url) = msg["url"].as_str().filter(|u| u.starts_with("https://")) {

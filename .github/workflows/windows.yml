@@ -21,8 +21,20 @@ jobs:
           Get-FileHash out/Rustream.exe | Format-List
       - uses: actions/upload-artifact@v4
         with: { name: Rustream-windows, path: out/Rustream.exe, if-no-files-found: error }
-      # Does Defender mistake it for malware? GitHub's machines skip whole drives and the cloud check, so turn those back on first.
       - shell: pwsh
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction Continue
+          # Administrators' apps ignore the usual variable for this
+          $key = 'HKLM:/SOFTWARE/Policies/Microsoft/Edge/WebView2/AdditionalBrowserArguments'
+          New-Item $key -Force | Out-Null
+          New-ItemProperty $key -Name Rustream.exe -Value '--remote-debugging-port=9333 --autoplay-policy=no-user-gesture-required' | Out-Null
+          node windows/selftest.mjs out/Rustream.exe selftest
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: selftest-windows, path: selftest/*.png }
+      # Does Defender mistake it for malware? GitHub's machines skip whole drives and the cloud check, so turn those back on first.
+      - if: always()
+        shell: pwsh
         continue-on-error: true
         run: |
           (Get-MpPreference).ExclusionPath | ForEach-Object { Remove-MpPreference -ExclusionPath $_ }

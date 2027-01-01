@@ -15,7 +15,7 @@ use std::{
 use muda::{Menu, PredefinedMenuItem, Submenu};
 use objc2::{msg_send, runtime::NSObjectProtocol, sel};
 use security_framework::passwords::{delete_generic_password, get_generic_password, set_generic_password};
-use tao::{dpi::LogicalPosition, platform::macos::WindowBuilderExtMacOS, window::{Window, WindowBuilder}};
+use tao::{dpi::{LogicalPosition, PhysicalSize}, platform::macos::WindowBuilderExtMacOS, window::{Window, WindowBuilder}};
 use wry::{
     raw_window_handle::{AppKitWindowHandle, HandleError, HasWindowHandle, RawWindowHandle, WindowHandle},
     BackgroundThrottlingPolicy, WebView, WebViewBuilder, WebViewBuilderExtDarwin, WebViewExtMacOS,
@@ -67,6 +67,11 @@ pub fn menu() -> Menu {
     }
     menu.init_for_nsapp();
     menu
+}
+
+/// The page fills the whole window. Its inner size can't be used: that is of the original view, which the page replaced.
+pub fn size(window: &Window) -> PhysicalSize<u32> {
+    window.outer_size()
 }
 
 /// The Mac's own buttons and rounded corners, with Rustream's page reaching up behind them.

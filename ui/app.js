@@ -40,11 +40,13 @@ const ICONS = {
   vol: '<path d="M4 9.5v5h3.5l4.5 4v-13l-4.5 4zM15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/>',
   mute: '<path d="M4 9.5v5h3.5l4.5 4v-13l-4.5 4zM16 9.5l5 5M21 9.5l-5 5"/>',
   theatre: '<rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M15.5 5.5v13"/>',
+  float: '<path d="M20.500 10.500V5.500h-17v13h7"/><rect class="f" x="12.500" y="13" width="8.500" height="6" rx="1.200"/>',
   full: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', shrink: '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>',
   quality: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
   down: '<path d="M12 4v11M7 10.500l5 5 5-5M5 20h14"/>',
   out: '<path d="M13 5h6v6M19 5l-9 9M10 6H5v13h13v-5"/>', trash: '<path d="M5 7h14M9.5 7V4.5h5V7M7 7l1 13h8l1-13"/>',
   star: '<path class="f" d="m12 3 2.7 5.8 6.3.8-4.6 4.3 1.2 6.2L12 17l-5.6 3.1 1.2-6.200L3 9.600l6.300-.8z"/>',
+  staro: '<path d="m12 3.800 2.500 5.300 5.800.7-4.300 4 1.100 5.700L12 16.700l-5.100 2.800L8 13.800l-4.300-4 5.800-.7z"/>',
   sword: '<path d="M5 19 19 5M5 13l6 6"/>', cam: '<path class="f" d="M3 7h12v10H3zM16 11l5-3v8l-5-3z"/>', gem: '<path class="f" d="M7 5h10l4 5-9 10L3 10z"/>',
 };
 const icon = (name, cls = '') => {
@@ -71,11 +73,13 @@ const DEFAULTS = {
   startPage: 'home', onTop: false, details: true, refresh: 2, meter: true, narrow: false, design: 'glass', miniAt: null, autoUpdate: true,
   notify: true, quiet: [], background: true, told: false, adSound: 'quiet', adOver: true,
   perVolume: true, volumes: {}, duck: 'off', dropsAlert: false, dropsTold: [], keysOn: true, keys: null,
+  favs: [], emotes: true, raids: 'ask',
 };
 const saved = window.SAVED || {};
 const S = { ...DEFAULTS, ...(saved.settings || {}) };
 if (!Array.isArray(S.quiet)) S.quiet = [];
 if (!Array.isArray(S.dropsTold)) S.dropsTold = [];
+if (!Array.isArray(S.favs)) S.favs = [];
 if (!S.volumes || typeof S.volumes !== 'object') S.volumes = {};
 let channels = Array.isArray(saved.channels) ? saved.channels.filter(c => NAME.test(c)) : [...STARTERS];
 const avatars = saved.avatars || {};
@@ -188,14 +192,28 @@ window.onNotified = login => { if (login === '#drops') { dropsTab = 'inventory';
 function setQuiet(login, quiet) { change('quiet', quiet ? [...S.quiet, login] : S.quiet.filter(l => l !== login)); drawInfo(); }
 
 const byViewers = (a, b) => (info[b].viewers || 0) - (info[a].viewers || 0);
-const liveList = () => everyone().filter(l => info[l]?.live).sort(byViewers);
-const offlineList = () => everyone().filter(l => !info[l]?.live);
+const isFav = login => S.favs.includes(login);
+const favsFirst = list => [...list.filter(isFav), ...list.filter(l => !isFav(l))];
+const liveList = () => favsFirst(everyone().filter(l => info[l]?.live).sort(byViewers));
+const offlineList = () => favsFirst(everyone().filter(l => !info[l]?.live));
+function toggleFav(login) {
+  const on = !isFav(login);
+  S.favs = on ? [...S.favs, login] : S.favs.filter(l => l !== login); save();
+  toast(on ? `${nameOf(login)} now stays at the top` : `${nameOf(login)} is no longer a favorite`);
+  if (on) $('#side-list').scrollTop = 0;   // where it went
+  paint(); if (route.page === 'settings' && tab === 'Channels') drawPage(true);
+}
+const favText = login => isFav(login) ? 'Remove from favorites' : 'Keep at the top of your channels';
+const favButton = login => h('button', { class: 'icon-btn star' + (isFav(login) ? ' on' : ''), 'data-key': 'star-' + login, title: favText(login), 'aria-label': favText(login), 'aria-pressed': String(isFav(login)), onclick: () => toggleFav(login) }, icon(isFav(login) ? 'star' : 'staro'));
+// For the mouse, inside rows and cards that are buttons themselves. The button above does the same for the keyboard.
+const favSpot = login => h('span', { class: 'fav' + (isFav(login) ? ' on' : ''), title: favText(login), 'aria-hidden': 'true', onclick: e => { e.stopPropagation(); toggleFav(login); } }, icon(isFav(login) ? 'star' : 'staro'));
 
 // Replacing a button between press and release makes the browser drop the click, so redraws wait for the release.
 let held = false; const waiting = new Set();
 const afterPress = fn => held && (waiting.add(fn), true);
 const release = () => setTimeout(() => { held = false; const run = [...waiting]; waiting.clear(); run.forEach(f => f()); });
-addEventListener('pointerdown', e => { if (!e.target.closest('#edges, #titlebar :not(button)') && e.target.id !== 'titlebar') held = true; }, true);
+const onBar = e => floating() && e.target.closest('.mini-bar') && !e.target.closest('button');   // dragging the window swallows the release
+addEventListener('pointerdown', e => { if (!e.target.closest('#edges, #titlebar :not(button)') && e.target.id !== 'titlebar' && !onBar(e)) held = true; }, true);
 for (const ev of ['pointerup', 'pointercancel', 'blur']) addEventListener(ev, release, true);
 addEventListener('pointermove', e => { if (held && !e.buttons) release(); }, true);
 // A clicked button shouldn't keep the keyboard, or Space would press it again instead of pausing.
@@ -223,7 +241,7 @@ function card(login) {
   const c = info[login];
   return h('button.card', { 'data-key': 'card-' + login, onclick: () => go('watch', login) },
     h('div.shot', null, h('img', { src: thumb(login, 440, 248), alt: '' }), h('span.tag', null, 'Live'),
-      c.viewers != null && h('span.count', null, viewers(c.viewers) + ' viewers')),
+      c.viewers != null && h('span.count', null, viewers(c.viewers) + ' viewers'), favSpot(login)),
     h('div.meta', null, avatar(login), h('div', null,
       h('div.t.clip', { title: c.title }, c.title || nameOf(login)),
       h('div.s.clip', null, nameOf(login)), c.game && h('div.s.clip', null, c.game))));
@@ -232,7 +250,7 @@ function channelRow(login, key) {
   const c = info[login] || {};
   return h('button', { 'data-key': key + login, class: 'chan' + (c.live ? '' : ' off') + (current === login ? ' on' : ''), title: nameOf(login), onclick: () => go('watch', login) },
     avatar(login), h('div.txt', null, h('div.n.clip', null, nameOf(login)), h('div.g.clip', null, c.live ? c.game || 'Live' : 'Offline')),
-    c.live && h('span.v', null, viewers(c.viewers)));
+    favSpot(login), c.live && h('span.v', null, viewers(c.viewers)));
 }
 
 /* ---------- navigation ---------- */
@@ -250,6 +268,7 @@ function show(r) {
   body.classList.toggle('watch', r.page === 'watch');
   if (r.page === 'watch') watch(r.arg);
   else {
+    setFloat(false);
     if (before.page === 'watch') { setTheatre(false); setFull(false); if (!S.miniPlayer) stop(); }
     drawPage();
   }
@@ -430,6 +449,7 @@ const TABS = {
     ...(APP.mac ? [] : [choice('duck', 'When someone talks in Discord', 'Turns the stream down until they stop. Discord\'s other sounds count too.', [['off', 'Off'], ['some', 'Quieter'], ['more', 'Much quieter']])]),
     toggle('miniPlayer', 'Mini player', 'Keep watching in a corner while you look around. When off, leaving a stream stops it.'),
     toggle('pauseMinimized', 'Pause when minimized'),
+    choice('raids', 'When your streamer raids someone', auth ? 'Raids send everyone watching to another stream.' : 'Raids send everyone watching to another stream. This needs your Twitch sign-in.', [['ask', 'Ask me'], ['go', 'Go along'], ['off', 'Nothing']]),
   ],
   Chat: () => [
     toggle('chatOpens', 'Open chat with streams', 'Also opens it again after full screen. A closed chat is disconnected, which saves memory.'),
@@ -437,6 +457,7 @@ const TABS = {
     toggle('chatTimes', 'Timestamps'),
     toggle('chatBadges', 'Badges', 'Marks the streamer, moderators, VIPs and subscribers.'),
     toggle('chatAnimated', 'Animated emotes'),
+    toggle('emotes', '7TV, BTTV and FFZ emotes', 'Loaded from those three services. They can see which channel the emotes are for, but not your Twitch account.'),
     toggle('chatEvents', 'Subs and raids', 'Show announcements between messages.'),
   ],
   Notifications: () => {
@@ -478,7 +499,7 @@ const TABS = {
       h('form.addbar', { onsubmit: e => { e.preventDefault(); const n = parseName(input.value); if (!n) return toast('That isn\'t a valid channel name'); if (isSaved(id(n))) return toast(`${n} is already saved`); addChannel(n); drawPage(true); $('.addbar input').focus(); } },
         input, h('button.btn.main', null, 'Add channel')),
       ...channels.map(c => h('div.row', { style: 'min-height:56px;padding:9px 0' }, avatar(id(c)), h('div.l', null, h('b', null, c)),
-        h('button.icon-btn', { 'aria-label': `Remove ${c}`, title: `Remove ${c}`, onclick: () => { removeChannel(id(c)); drawPage(true); } }, icon('trash')))),
+        favButton(id(c)), h('button.icon-btn', { 'aria-label': `Remove ${c}`, title: `Remove ${c}`, onclick: () => { removeChannel(id(c)); drawPage(true); } }, icon('trash')))),
     ];
   },
   App: () => [
@@ -491,7 +512,7 @@ const TABS = {
     choice('refresh', 'Check who\'s live every', '', [[1, '1 min'], [2, '2 min'], [5, '5 min'], [10, '10 min']]),
     toggle('details', 'Stream details', 'Gets titles, categories, viewer counts and pictures from decapi.me, a third-party service. It is sent channel names only. Not used while you are signed in.'),
     row('App data', APP.mac ? 'Settings are stored here. Your Twitch sign-in is in your Mac\'s keychain.' : 'Settings and your Twitch sign-in are stored beside the app.', h('button.btn', { onclick: () => send('data') }, 'Open folder')),
-    row('Reset settings', 'Your saved channels are kept.', h('button.btn', { onclick: () => { Object.assign(S, DEFAULTS); save(); apply(); drawPage(true); toast('Settings reset'); } }, 'Reset')),
+    row('Reset settings', 'Your saved channels and favorites are kept.', h('button.btn', { onclick: () => { Object.assign(S, DEFAULTS, { favs: S.favs }); save(); apply(); drawPage(true); toast('Settings reset'); } }, 'Reset')),
     row('Quit Rustream', 'Also stops it in the background.', h('button.btn', { onclick: () => send('quit') }, 'Quit')),
   ],
   About: () => [
@@ -502,6 +523,7 @@ const TABS = {
 };
 // Newest first. release.ps1 refuses a version that isn't in here.
 const NEWS = [
+  ['0.6.0', 'Floating player: a small window that stays on top of your other apps', '7TV, BTTV and FFZ emotes in chat', 'Go along when your streamer raids someone', 'Favorites stay at the top of your channels'],
   ['0.5.6', 'Changes so Windows Defender has less reason to mistake Rustream for a virus'],
   ['0.5.5', 'A button inside the player that opens the chat in full screen'],
   ['0.5.4', 'No more bar beside the video in full screen. Press C there to open the chat'],
@@ -546,12 +568,12 @@ window.onUpdate = msg => {
   if (msg.state === 'opened' && !$('.app-about')) toast('Your browser is downloading the update. Unzip it and drag Rustream into Applications');
 };
 /* ---------- shortcuts that also work in games ---------- */
-const KEYS = [['play', 'Play or pause'], ['mute', 'Mute or unmute'], ['down', 'Volume down'], ['up', 'Volume up'], ['next', 'Next live channel']];
+const KEYS = [['play', 'Play or pause'], ['mute', 'Mute or unmute'], ['down', 'Volume down'], ['up', 'Volume up'], ['next', 'Next live channel'], ['float', 'Floating player on or off']];
 // The Mac wants the place of a key on the keyboard, Windows the key itself.
 const MAC_KEYS = Object.fromEntries(`KeyA0 KeyS1 KeyD2 KeyF3 KeyH4 KeyG5 KeyZ6 KeyX7 KeyC8 KeyV9 KeyB11 KeyQ12 KeyW13 KeyE14 KeyR15 KeyY16 KeyT17 Digit1:18 Digit2:19 Digit3:20 Digit4:21 Digit6:22 Digit5:23 Equal24 Digit9:25 Digit7:26 Minus27 Digit8:28 Digit0:29 BracketRight30 KeyO31 KeyU32 BracketLeft33 KeyI34 KeyP35 KeyL37 KeyJ38 Quote39 KeyK40 Semicolon41 Backslash42 Comma43 Slash44 KeyN45 KeyM46 Period47 Space49 Backquote50 NumpadDecimal65 NumpadMultiply67 NumpadAdd69 NumpadDivide75 NumpadEnter76 NumpadSubtract78 Numpad0:82 Numpad1:83 Numpad2:84 Numpad3:85 Numpad4:86 Numpad5:87 Numpad6:88 Numpad7:89 Numpad8:91 Numpad9:92 F5:96 F6:97 F7:98 F3:99 F8:100 F9:101 F11:103 F13:105 F16:106 F14:107 F10:109 F12:111 F15:113 Home115 PageUp116 F4:118 End119 F2:120 PageDown121 F1:122 ArrowLeft123 ArrowRight124 ArrowDown125 ArrowUp126`.split(' ').map(x => x.includes(':') ? x.split(':') : x.match(/(\D+)(\d+)/).slice(1)).map(([k, v]) => [k, +v]));
 const FIRST_KEYS = APP.mac
-  ? { play: { mods: 'ca', key: 35, name: 'P' }, mute: { mods: 'ca', key: 46, name: 'M' }, down: { mods: 'ca', key: 125, name: '↓' }, up: { mods: 'ca', key: 126, name: '↑' }, next: { mods: 'ca', key: 124, name: '→' } }
-  : { play: { mods: 'cs', key: 118, name: 'F7' }, mute: { mods: 'cs', key: 119, name: 'F8' }, down: { mods: 'cs', key: 120, name: 'F9' }, up: { mods: 'cs', key: 121, name: 'F10' }, next: { mods: 'cs', key: 122, name: 'F11' } };
+  ? { play: { mods: 'ca', key: 35, name: 'P' }, mute: { mods: 'ca', key: 46, name: 'M' }, down: { mods: 'ca', key: 125, name: '↓' }, up: { mods: 'ca', key: 126, name: '↑' }, next: { mods: 'ca', key: 124, name: '→' }, float: { mods: 'ca', key: 3, name: 'F' } }
+  : { play: { mods: 'cs', key: 118, name: 'F7' }, mute: { mods: 'cs', key: 119, name: 'F8' }, down: { mods: 'cs', key: 120, name: 'F9' }, up: { mods: 'cs', key: 121, name: 'F10' }, next: { mods: 'cs', key: 122, name: 'F11' }, float: { mods: 'cs', key: 117, name: 'F6' } };
 let recording = null, taken = new Set(), keysAt = '';
 const keyOf = name => { const k = S.keys?.[name]; return k === 0 ? null : k?.name && Number.isInteger(k.key) ? k : FIRST_KEYS[name]; };
 const keyText = k => k ? [...[['c', APP.mac ? '⌃' : 'Ctrl'], ['a', APP.mac ? '⌥' : 'Alt'], ['s', APP.mac ? '⇧' : 'Shift'], ['m', APP.mac ? '⌘' : 'Win']].filter(([m]) => k.mods.includes(m)).map(([, t]) => t), k.name].join(APP.mac ? ' ' : ' + ') : 'Not set';
@@ -568,7 +590,7 @@ window.onKeysTaken = list => {
 };
 window.onKey = i => {
   if (!current) return;
-  ({ play: playPause, mute: () => setMuted(!silent()), down: () => louder(-5), up: () => louder(5), next: () => hop(1) })[KEYS[i]?.[0]]?.();
+  ({ play: playPause, mute: () => setMuted(!silent()), down: () => louder(-5), up: () => louder(5), next: () => hop(1), float: () => setFloat(!floating()) })[KEYS[i]?.[0]]?.();
 };
 function setKey(name, key) {
   const same = key && KEYS.map(([n]) => n).find(n => n !== name && keyOf(n)?.key === key.key && keyOf(n).mods === key.mods);
@@ -614,6 +636,8 @@ function apply(key) {
   if (['keys', 'keysOn'].includes(key) || !key) syncKeys();
   if (key === 'duck' || !key) listen();
   if (key === 'dropsAlert') lookForDrops();
+  if (key === 'raids') raidSync();
+  if (key === 'emotes') loadEmotes();
   if (key === 'perVolume' && S.perVolume && current) keepVolume();
   if (key === 'adSound') { lifted = false; sound(); drawTools(); }
   if (key === 'details' && S.details) refresh();
@@ -634,7 +658,8 @@ function addChannel(name) {
 function removeChannel(login) {
   const name = nameOf(login);
   (info[login] ||= {}).name = name;
-  channels = channels.filter(c => id(c) !== login); save(); drawSidebar(); drawInfo(); drawNow(); toast(`Removed ${name}`);
+  channels = channels.filter(c => id(c) !== login); if (!follows.has(login)) S.favs = S.favs.filter(l => l !== login);
+  save(); drawSidebar(); drawInfo(); drawNow(); toast(`Removed ${name}`);
 }
 const toggleSaved = login => follows.has(login) ? toast(`You follow ${nameOf(login)} on Twitch, so they stay in your list`) : isSaved(login) ? removeChannel(login) : addChannel(nameOf(login));
 
@@ -646,7 +671,7 @@ function drawSidebar() {
   s.className = 'nav-item' + (route.page === 'settings' ? ' on' : ''); s.title = 'Settings'; s.replaceChildren(icon('gear'), h('span', null, 'Settings'));
   const list = $('#side-list'), top = list.scrollTop;
   if (loading()) { if (!list.querySelector('.skel')) list.replaceChildren(...times(8, i => h('div.chan.off.skel', null, h('span.avatar.sk'), h('div.txt', null, line(70 - i % 3 * 12), line(48 + i % 2 * 14))))); return; }
-  list.replaceChildren(...[...liveList(), ...offlineList().slice(0, 60)].map(l => channelRow(l, 'side-')));
+  list.replaceChildren(...favsFirst([...liveList(), ...offlineList().slice(0, 60)]).map(l => channelRow(l, 'side-')));
   list.scrollTop = top;
 }
 
@@ -696,10 +721,10 @@ const loadPlayer = () => script ||= new Promise((ok, no) => {
 async function watch(login) {
   if (current === login) return;
   if (!current) showChat(S.chatOpens);   // switching channels keeps the chat as it is
-  current = login; paused = true; startedAt = null;   // until Twitch reports it is playing
+  raid = null; current = login; paused = true; startedAt = null;   // until Twitch reports it is playing
   steady = 0; chosen = null; due = true; clearTimeout(backTimer); send('memory', { low: false }); backTimer = setTimeout(freeUp, 60000);
   body.classList.add('playing'); $('#mini-name').textContent = nameOf(login);
-  drawDock(); drawInfo(); layout(); chatSync(); drawAmbient();
+  drawDock(); drawInfo(); layout(); chatSync(); drawAmbient(); raidSync(); drawRaid();
   loadChannel(login).then(() => { if (info[login]?.live) seen.set(login, { live: true, at: Date.now() }); });   // you know already
   if (S.details && !auth) decapi('uptime', login).then(t => {
     if (!t || current !== login) return;
@@ -724,11 +749,11 @@ async function watch(login) {
   on('PAUSE', () => { paused = true; drawKeys(); });
 }
 function stop() {
-  settle(); ad = lifted = away = false;
+  setFloat(false, true); raid = null; settle(); ad = lifted = away = false;
   current = null; player = null; startedAt = null; ready = false;
   $('#tw').replaceChildren();
   body.classList.remove('playing', 'mini');
-  chatSync(); drawSidebar(); drawAmbient(); giveBack(); layout(); syncKeys(); listen(); lookForDrops();
+  chatSync(); raidSync(); drawSidebar(); drawAmbient(); giveBack(); layout(); syncKeys(); listen(); lookForDrops();
 }
 const playPause = () => { settle(); if (player) { if (paused) player.play(); else player.pause(); } };
 // Twitch sometimes loads a stream but leaves it paused. Press play until it has really started,
@@ -845,14 +870,64 @@ function drawDock() {
 }
 function drawNow() {
   const el = $('#dock .now'); if (!el || !current) return;
+  if (raid) {
+    el.replaceChildren(avatar(raid.to), h('div.txt', null, h('b.clip', null, `${nameOf(current)} is raiding ${nameOf(raid.to)}`), h('div.s.clip', null, raid.viewers > 1 ? `With ${raid.viewers.toLocaleString()} viewers` : 'Want to go along?')),
+      h('button.btn.main', { onclick: followRaid }, 'Go along'), h('button.icon-btn', { title: 'Stay here', 'aria-label': 'Stay here', onclick: endRaid }, icon('x')));
+    return;
+  }
   const c = info[current] || {}, kept = isSaved(current) || follows.has(current), label = follows.has(current) ? 'Following on Twitch' : kept ? 'Remove from your channels' : 'Save channel';
   el.replaceChildren(
     c.live ? h('img.shot', { src: thumb(current, 440, 248), alt: '' }) : avatar(current),
     h('div.txt', null, h('b.clip', null, nameOf(current)), h('div.s.clip', { title: c.title }, c.title || (c.live === false ? 'Offline' : ''))),
     h('button', { class: 'icon-btn' + (kept ? ' on' : ''), 'aria-label': label, title: label, onclick: () => toggleSaved(current) }, icon('heart', kept ? 'fill' : '')));
 }
+/* ---------- raids ---------- */
+// Twitch tells signed-in viewers' apps when a streamer sends everyone to another channel.
+let raid = null, raidEnd, raidFor = null, raidSock = null, raidRetry, raidTries = 0;   // raid: {to, viewers}
+function raidSync() {
+  const want = auth && current && S.raids !== 'off' ? current : null; if (want === raidFor) return;
+  raidFor = want; raidTries = 0; clearTimeout(raidRetry);
+  const old = raidSock; raidSock = null; old?.close();
+  if (want) raidListen(want);
+}
+function raidListen(login) {
+  const ws = raidSock = new WebSocket('wss://eventsub.wss.twitch.tv/ws');
+  ws.onmessage = async e => {
+    let m; try { m = JSON.parse(e.data); } catch { return; }
+    if (ws !== raidSock) return;
+    const type = m.metadata?.message_type;
+    if (type === 'session_welcome') {
+      try {
+        const from = (await helix('users?login=' + login)).data[0].id; if (ws !== raidSock) return;
+        await helix('eventsub/subscriptions', { type: 'channel.raid', version: '1', condition: { from_broadcaster_user_id: from }, transport: { method: 'websocket', session_id: m.payload.session.id } });
+        raidTries = 0;
+      } catch {}   // Twitch closes the connection, and we try again
+    } else if (type === 'notification') onRaid(login, m.payload?.event);
+    else if (type === 'session_reconnect') ws.close();
+  };
+  ws.onclose = () => { if (ws === raidSock && raidTries < 9) raidRetry = setTimeout(() => { if (ws === raidSock) raidListen(login); }, Math.min(60000, 2000 * 2 ** raidTries++)); };
+}
+async function onRaid(from, event) {
+  const to = event?.to_broadcaster_user_login; if (from !== current || !NAME.test(to || '') || to === from) return;
+  (info[to] ||= {}).name ||= event.to_broadcaster_user_name;
+  raid = { to, viewers: +event.viewers || 0 }; clearTimeout(raidEnd); raidEnd = setTimeout(endRaid, 5 * 60000);
+  if (S.raids === 'go') { const text = `${nameOf(from)} raided ${nameOf(to)}`; followRaid(); return toast(text); }
+  drawRaid(); await loadChannel(to); if (raid?.to !== to) return;
+  drawRaid();
+  // The button isn't on screen then
+  if (floating() || minimized || body.classList.contains('full') || !document.hasFocus()) send('notify', { title: `${nameOf(from)} is raiding ${nameOf(to)}`, text: 'Click to go along', go: to, icon: APP.mac ? undefined : await face(to) });
+}
+function followRaid() { if (raid) go('watch', raid.to); }
+function endRaid() { raid = null; drawRaid(); }
+function drawRaid() {
+  const b = $('#mini-raid'); b.hidden = !raid || !floating(); b.textContent = raid ? 'Raid: ' + nameOf(raid.to) : ''; b.title = raid ? 'Go along to ' + nameOf(raid.to) : '';
+  drawNow();
+}
+$('#mini-raid').onclick = followRaid;
+
 function drawKeys() {
   if (afterPress(drawKeys)) return;
+  const small = $('#mini-play'); setIcon(small, paused ? 'play' : 'pause'); small.title = paused ? 'Play' : 'Pause'; small.setAttribute('aria-label', small.title);
   $('#dock .keys')?.replaceChildren(
     h('button.icon-btn', { title: 'Previous live channel', 'aria-label': 'Previous live channel', onclick: () => hop(-1) }, icon('prev')),
     h('button.big', { title: paused ? 'Play' : 'Pause', 'aria-label': paused ? 'Play' : 'Pause', onclick: playPause }, icon(paused ? 'play' : 'pause')),
@@ -861,6 +936,7 @@ function drawKeys() {
 let qualities = false;       // the dock is showing quality choices
 function drawTools() {
   if (afterPress(drawTools)) return;
+  const small = $('#mini-mute'); setIcon(small, silent() ? 'mute' : 'vol'); small.title = silent() ? 'Unmute' : 'Mute'; small.setAttribute('aria-label', small.title);
   const el = $('#dock .tools'); if (!el) return;
   const list = qualities && player?.getQualities?.();
   if (list?.length) {
@@ -881,7 +957,7 @@ function drawTools() {
   const b = (name, label, fn, on) => h('button', { class: 'icon-btn' + (on ? ' on' : ''), title: label, 'aria-label': label, onclick: fn }, icon(name));
   el.replaceChildren(b(silent() ? 'mute' : 'vol', silent() ? 'Unmute (M)' : 'Mute (M)', () => setMuted(!silent())), vol,
     b('quality', 'Quality', openQuality), b('chat', chatOpen ? 'Hide chat (C)' : 'Show chat (C)', () => setChat(!chatOpen), chatOpen),
-    b('theatre', 'Theatre mode (T)', () => { if (route.page !== 'watch') go('watch', current); setTheatre(!theatre); }, theatre), b('full', 'Full screen (F)', () => setFull(true)));
+    b('theatre', 'Theatre mode (T)', () => { if (route.page !== 'watch') go('watch', current); setTheatre(!theatre); }, theatre), b('float', 'Floating player (P)', () => setFloat(true)), b('full', 'Full screen (F)', () => setFull(true)));
 }
 function openQuality() {
   if (!player?.getQualities?.()?.length) { toast('Quality options appear once the stream is playing'); return; }
@@ -905,6 +981,7 @@ function drawInfo() {
   infoBar.replaceChildren(avatar(login),
     h('div.txt', null, h('b', null, nameOf(login)), h('div.title.clip', { title: c.title }, c.title || (c.live === false ? 'This channel is offline' : '')),
       h('div.sub', null, c.game && h('em.clip', null, c.game), c.live && c.viewers != null && h('span', null, `${c.viewers.toLocaleString()} watching`))),
+    kept && favButton(login),
     kept && S.notify && h('button.icon-btn', { title: wantsNews(login) ? 'Don\'t tell me when they go live' : 'Tell me when they go live', 'aria-label': 'Tell me when they go live', 'aria-pressed': String(wantsNews(login)), onclick: () => { setQuiet(login, wantsNews(login)); toast(wantsNews(login) ? `You'll hear when ${nameOf(login)} goes live` : `No more notifications about ${nameOf(login)}`); } }, icon(wantsNews(login) ? 'bell' : 'nobell')),
     h('button', { class: 'btn' + (kept ? '' : ' main'), title: following ? 'Following on Twitch' : kept ? 'Remove from your channels' : 'Save channel', onclick: () => toggleSaved(login) }, icon('heart', kept ? 'fill' : ''), h('span', null, following ? 'Following' : kept ? 'Saved' : 'Save channel')),
     h('button.btn', { title: 'Open on twitch.tv', onclick: () => send('open', { url: 'https://www.twitch.tv/' + login }) }, icon('out'), h('span', null, 'Twitch')));
@@ -916,6 +993,12 @@ function layout() {
   if (route.page === 'drops') setTimeout(placeDrops);
   const put = (l, t, w, hh) => Object.assign(p, { left: l + 'px', top: t + 'px', width: w + 'px', height: hh + 'px' });
   if (!current) return;
+  if (floating()) {
+    put(0, 0, W, H); clearTimeout(fitTimer);
+    // Without this, the video would get black bars after resizing
+    fitTimer = setTimeout(() => { if (floating() && !growing && !body.classList.contains('max') && Math.abs(innerHeight - ((innerWidth - 10) * 9 / 16 + 45)) > 2) send('float-fit'); }, 300);
+    return;
+  }
   if (body.classList.contains('full')) { put(0, 0, chatOpen ? W - 372 - 24 : W, H); return; }
   if (!on) { 
     // Twitch pauses a player much narrower than 300px
@@ -933,7 +1016,25 @@ function layout() {
   body.classList.toggle('narrow-info', w < 700);
 }
 function setTheatre(on) { body.classList.toggle('theatre', on); drawTools(); layout(); }
+// The window itself shrinks to the video and stays above other apps, so the same stream simply keeps playing.
+let fitTimer, growing = 0;
+const floating = () => body.classList.contains('float');
+function setFloat(on, now) {
+  if (growing) { if (!on && !now) return; grown(); }
+  if (on === floating() || (on && !current)) return;
+  if (on) { setFull(false); if (route.page !== 'watch') go('watch', current); }
+  send('float', { on, top: S.onTop });
+  // The normal page in a window that is still small would squeeze the video, and Twitch pauses it then.
+  if (on || now || innerWidth > 900) placeFloat(on); else growing = setTimeout(grown, 800);
+}
+function grown() { clearTimeout(growing); growing = 0; placeFloat(false); }
+function placeFloat(on) {
+  body.classList.toggle('float', on);
+  $('#mini-open').title = on ? 'Back to the whole window (P)' : 'Watch'; $('#mini-close').title = !on ? 'Stop stream' : S.background ? 'Close' : 'Quit Rustream';
+  closePops(); chatSync(); drawRaid(); layout();
+}
 function setFull(on) {
+  if (on && floating()) return setFloat(false);   // the player's own full screen button, in the small window
   if (on === body.classList.contains('full') || (on && !current)) return;
   if (on && route.page !== 'watch') go('watch', current);
   body.classList.toggle('full', on); send('fullscreen', { on }); window.focus(); layout(); chatButton();
@@ -946,7 +1047,7 @@ document.addEventListener('fullscreenchange', () => { if (document.fullscreenEle
 addEventListener('blur', () => setTimeout(() => { if ($('#tw').contains(document.activeElement)) { document.activeElement.blur(); window.focus(); } }, 300));
 addEventListener('blur', () => setTimeout(() => { if (ad && !document.hasFocus()) away = true; }, 300));
 addEventListener('focus', () => { away = false; });
-addEventListener('resize', () => { layout(); hideSuggest(); });
+addEventListener('resize', () => { if (growing && innerWidth > 900) grown(); layout(); hideSuggest(); });
 // Asks the web engine to release memory it isn't using: soon after starting up or closing a stream, and
 // every few minutes while watching, which stops it from slowly growing. The video doesn't drop frames from it.
 let backTimer;
@@ -1028,7 +1129,7 @@ function setChat(on) { showChat(on); chatSync(); drawTools(); layout(); chatButt
 $('#chat-open').onclick = () => setChat(true);
 let sock = null, chatFor = null, room = '', sending = false, official = false, tries = 0, retry, pending = [], stick = true, frame = 0;
 function chatSync() {
-  const want = chatOpen && current ? current + (official ? '#o' + (S.design === 'daylight') : '') : null;
+  const want = chatOpen && current && !floating() ? current + (official ? '#o' + (S.design === 'daylight') : '') : null;
   if (want === chatFor) return;
   chatFor = want; tries = 0; clearTimeout(retry);
   if (sock) { const old = sock; sock = null; old.close(); }
@@ -1052,7 +1153,7 @@ function onLine(ws, line) {
   const tags = Object.fromEntries((m[1] || '').split(';').map(t => { const i = t.indexOf('='); return [t.slice(0, i), t.slice(i + 1)]; }));
   const text = m[5] || '';
   if (m[3] === '366') { tries = 0; note(`Connected to ${nameOf(current)}'s chat`); }
-  else if (m[3] === 'ROOMSTATE') room = tags['room-id'] || room;
+  else if (m[3] === 'ROOMSTATE') { if (tags['room-id'] && tags['room-id'] !== room) { room = tags['room-id']; loadEmotes(); } }
   else if (m[3] === 'PRIVMSG') { if (tags['source-room-id'] && tags['room-id'] !== tags['source-room-id']) return; push(message(tags, m[2]?.split('!')[0] || '', text)); }
   else if (m[3] === 'USERNOTICE' && S.chatEvents) push(h('div.msg.event', null, unescapeTag(tags['system-msg'] || '') || tags['display-name'] || '', text && h('div', null, content(text, tags.emotes))));
   else if (m[3] === 'CLEARMSG') strike(e => e.dataset.id === tags['target-msg-id']);
@@ -1092,7 +1193,54 @@ function content(text, emotes) {
     out.push(h('img', { src: `https://static-cdn.jtvnw.net/emoticons/v2/${encodeURIComponent(eid)}/${S.chatAnimated ? 'default' : 'static'}/dark/2.0`, alt: word, title: word }));
     pos = b + 1;
   }
-  return [...out, ...links(chars.slice(pos).join(''))];
+  return withEmotes([...out, ...links(chars.slice(pos).join(''))]);
+}
+// Emotes from 7TV, BetterTTV and FrankerFaceZ are plain words in chat that those services have pictures for.
+const own = { room: '', here: [], all: [] };   // lists of word -> {src, still, over}, the most important first
+const ask = async url => { try { const r = await fetch(url, { signal: AbortSignal.timeout(20000) }); return r.ok ? await r.json() : null; } catch { return null; } };
+const listOf = (items, make) => { const map = new Map(); for (const i of Array.isArray(items) ? items : []) { const [word, e] = make(i) || []; if (word && e) map.set(word, e); } return map; };
+const SAFE = /^[\w-]+$/;
+const from7tv = set => listOf(set?.emotes, e => SAFE.test(e.id) && [e.name, { src: `https://cdn.7tv.app/emote/${e.id}/2x.webp`, still: e.data?.animated && `https://cdn.7tv.app/emote/${e.id}/2x_static.webp`, over: !!(e.flags & 1 || e.data?.flags & 256) }]);
+const fromBttv = list => listOf(list, e => SAFE.test(e.id) && [e.code, { src: `https://cdn.betterttv.net/emote/${e.id}/2x.webp`, still: e.animated && `https://cdn.betterttv.net/emote/${e.id}/static/2x.webp` }]);
+const fromFfz = sets => listOf(Object.values(sets || {}).flatMap(s => s.emoticons || []), e => {
+  const pick = u => [u?.[2], u?.[1]].find(x => x?.startsWith('https://cdn.frankerfacez.com/')), still = pick(e.urls); return still && !e.hidden && [e.name, { src: pick(e.animated) || still, still }];
+});
+async function loadEmotes() {
+  if (!S.emotes || !room) return;
+  const at = room;
+  if (own.room !== at) { own.room = at; own.here = []; } else if (own.here.length) return;
+  const put = (where, i, map) => { if (map.size && (where === own.all || own.room === at)) where[i] = map; }, here = own.here;
+  if (!own.all.length) {
+    ask('https://7tv.io/v3/emote-sets/global').then(d => put(own.all, 0, from7tv(d)));
+    ask('https://api.betterttv.net/3/cached/emotes/global').then(d => put(own.all, 1, fromBttv(d)));
+    ask('https://api.frankerfacez.com/v1/set/global').then(d => put(own.all, 2, fromFfz(Object.fromEntries((d?.default_sets || []).map(n => [n, d.sets?.[n] || {}])))));
+  }
+  ask('https://7tv.io/v3/users/twitch/' + at).then(d => put(here, 0, from7tv(d?.emote_set)));
+  ask('https://api.betterttv.net/3/cached/users/twitch/' + at).then(d => put(here, 1, fromBttv([...(d?.channelEmotes || []), ...(d?.sharedEmotes || [])])));
+  ask('https://api.frankerfacez.com/v1/room/id/' + at).then(d => put(here, 2, fromFfz(d?.sets)));
+}
+function emoteFor(word) {
+  for (const list of own.here) if (list?.has(word)) return list.get(word);
+  for (const list of own.all) if (list?.has(word)) return list.get(word);
+}
+function withEmotes(parts) {
+  if (!S.emotes || (!own.here.length && !own.all.length)) return parts;
+  const out = []; let base = -1;               // where the last emote is, for the ones that go on top of it
+  const text = t => { if (typeof out.at(-1) === 'string') out[out.length - 1] += t; else out.push(t); };
+  for (const part of parts) {
+    if (typeof part !== 'string') { out.push(part); base = part.tagName === 'IMG' ? out.length - 1 : -1; continue; }
+    for (const word of part.split(/(\s+)/)) {
+      if (!word) continue;
+      const e = word.trim() && emoteFor(word);
+      if (!e) { text(word); if (word.trim()) base = -1; continue; }
+      const img = h('img', { src: !S.chatAnimated && e.still || e.src, alt: word, title: word });
+      if (e.over && base >= 0) {
+        if (out[base].tagName === 'IMG') out[base] = h('span.stack', null, out[base]);
+        out[base].append(img); out.length = base + 1;
+      } else { out.push(img); base = out.length - 1; }
+    }
+  }
+  return out;
 }
 const links = text => text.split(/(https:\/\/[^\s]+)/).filter(Boolean).map(t => t.startsWith('https://') ? h('a', { href: t, onclick: e => { e.preventDefault(); send('open', { url: t }); } }, t) : t);
 function push(el) { pending.push(el); if (pending.length > 200) pending.shift(); frame ||= setTimeout(flush, 120); }
@@ -1251,7 +1399,7 @@ async function signOut() {
 function drawAccount() {
   const b = $('#account'); b.classList.toggle('in', !!auth);
   b.title = auth ? 'Signed in as ' + auth.user.name : 'Show the channels you follow'; b.setAttribute('aria-label', auth ? b.title : 'Sign in');
-  b.replaceChildren(auth ? avatar(auth.user.login) : 'Sign in'); drawChatBox();
+  b.replaceChildren(auth ? avatar(auth.user.login) : 'Sign in'); drawChatBox(); raidSync();
 }
 function openAccount() { tab = 'Account'; if (route.page === 'settings') drawPage(); else go('settings'); }
 function redrawAccount() { if (route.page === 'settings' && tab === 'Account') drawPage(true); }
@@ -1335,7 +1483,7 @@ function fitLens(l) {
 
 /* ---------- wiring ---------- */
 $('.mini-bar').addEventListener('pointerdown', e => {
-  if (e.button || e.target.closest('button') || route.page === 'drops') return;
+  if (e.button || e.target.closest('button') || route.page === 'drops' || floating()) return;
   const bar = e.currentTarget, box = $('#player').getBoundingClientRect(), dx = e.clientX - box.left, dy = e.clientY - box.top;
   bar.setPointerCapture(e.pointerId);
   const move = m => {
@@ -1350,6 +1498,8 @@ $('.mini-bar').addEventListener('pointerdown', e => {
   };
   bar.addEventListener('pointermove', move); bar.addEventListener('lostpointercapture', done, { once: true });
 });
+$('.mini-bar').addEventListener('mousedown', e => { if (e.button || !onBar(e)) return; if (e.detail === 2) setFloat(false); else send('drag'); });
+$('#mini-play').onclick = playPause; $('#mini-mute').onclick = () => setMuted(!silent());
 document.querySelectorAll('[data-win]').forEach(b => { b.onclick = () => send(b.dataset.win); });
 $('#titlebar').addEventListener('mousedown', e => { if (e.button || e.target.closest('button')) return; send(e.detail === 2 ? 'max' : 'drag'); });
 document.querySelectorAll('#edges b').forEach(b => b.addEventListener('mousedown', e => { if (!e.button) send('resize', { dir: b.dataset.dir }); }));
@@ -1360,7 +1510,7 @@ $('#nav-settings').onclick = () => go('settings');
 $('#account').onclick = openAccount; $('#update').onclick = installUpdate;
 $('#back').onclick = () => step(-1); $('#fwd').onclick = () => step(1);
 $('#refresh').onclick = () => { refresh(); if (route.page === 'drops') send('drops-reload'); };
-$('#mini-open').onclick = () => go('watch', current); $('#mini-close').onclick = stop;
+$('#mini-open').onclick = () => floating() ? setFloat(false) : go('watch', current); $('#mini-close').onclick = () => floating() ? send('close') : stop();
 $('#fs-exit').onclick = () => setFull(false);
 addEventListener('mouseup', e => { if (e.button === 3) step(-1); if (e.button === 4) step(1); });
 addEventListener('contextmenu', e => { if (!e.target.closest('input,#chat-body')) e.preventDefault(); });
@@ -1368,10 +1518,12 @@ addEventListener('keydown', e => {
   if (e.target.closest('input:not([type=range])') || e.ctrlKey || e.altKey || e.metaKey) return;
   const onButton = e.target.closest('button');
   if (e.key === '/') { e.preventDefault(); q.focus(); }
-  else if (e.key === 'Escape') { if (body.classList.contains('full')) setFull(false); else if (body.classList.contains('theatre')) setTheatre(false); else closePops(); }
+  else if (e.key === 'Escape') { if (floating()) setFloat(false); else if (body.classList.contains('full')) setFull(false); else if (body.classList.contains('theatre')) setTheatre(false); else closePops(); }
   else if (!current) return;
   else if (e.key === 'k' || (e.key === ' ' && !onButton)) { e.preventDefault(); playPause(); }
   else if (e.key === 'm') setMuted(!silent());
+  else if (e.key === 'p') setFloat(!floating());
+  else if (floating()) { if (e.key === 'f') setFloat(false); }
   else if (e.key === 'c') setChat(!chatOpen);
   else if (e.key === 'f') setFull(!body.classList.contains('full'));
   else if (e.key === 't' && route.page === 'watch') setTheatre(!body.classList.contains('theatre'));

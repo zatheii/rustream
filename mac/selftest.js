@@ -25,6 +25,14 @@
     $('#dock .tools button:last-child').click(); await sleep(4000); say('full screen: ' + chat()); say('video fills the screen: ' + ($('#player').offsetWidth === innerWidth && $('#player').offsetHeight === innerHeight)); await shot('2d-full-chat-closed');
     $('#tw iframe').contentWindow.postMessage('selftest-chat', '*'); await sleep(4000); say('chat button in the player: ' + chat() + ', still full: ' + document.body.classList.contains('full'));
     $('#tw iframe').contentWindow.postMessage('selftest-full', '*'); await sleep(4000); say('left full screen: ' + chat()); $('#chat-close').click(); await sleep(500); $('#chat-open').click(); await sleep(500); say('opened with the button: ' + chat());
+    const size = () => innerWidth + 'x' + innerHeight + ' at ' + screenX + ',' + screenY, box = () => { const r = $('#tw iframe').getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round).join(' '); };
+    const before = size(); all('#dock .tools button').find(b => b.title.startsWith('Floating')).click(); await sleep(4000); say('floating: ' + size() + ', video ' + box() + ', ' + $('#mini-play').title + ' button'); await shot('2e-float');
+    await sleep(4000); $('#mini-open').click(); await sleep(4000); say('back from floating: ' + size() + ' (was ' + before + '), ' + chat());
+    all('#dock .tools button').find(b => b.title.startsWith('Floating')).click(); await sleep(4000); say('floating again: ' + size() + ', video ' + box()); $('#mini-open').click(); await sleep(4000); say('back again: ' + size() + ', ' + chat());
+    for (const u of ['https://7tv.io/v3/emote-sets/global', 'https://api.betterttv.net/3/cached/emotes/global', 'https://api.frankerfacez.com/v1/set/global']) say(u + ' ' + await fetch(u).then(r => r.status, e => 'BLOCKED ' + e));
+    for (const u of ['https://cdn.7tv.app/emote/01G3WEGZN0000ET2J0MQP5YJ0G/2x.webp', 'https://cdn.betterttv.net/emote/54fa8f1401e468494b85b537/2x.webp', 'https://cdn.frankerfacez.com/emote/246878/2']) say(u + ' ' + await new Promise(r => { const i = new Image(); i.onload = () => r('ok ' + i.naturalWidth); i.onerror = () => r('BLOCKED'); i.src = u; }));
+    say('raid messages: ' + await new Promise(r => { const w = new WebSocket('wss://eventsub.wss.twitch.tv/ws'); w.onmessage = e => { r(JSON.parse(e.data).metadata.message_type); w.close(); }; w.onerror = () => r('BLOCKED'); }));
+    say('emote pictures: ' + all('.msg img').filter(i => !i.src.includes('jtvnw')).length + ' from ' + [...new Set(all('.msg img').map(i => new URL(i.src).host))].join(' ')); await shot('2f-back');
     $('#chat-mode').click(); await sleep(12000); await shot('3-twitch-chat'); $('#chat-mode').click();
     $('#nav button').click(); await sleep(3000); await shot('4-mini');
     all('#nav button')[3].click(); await sleep(14000);

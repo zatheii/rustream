@@ -120,6 +120,13 @@ html[data-os=mac] :is(.dots,#edges){display:none}html[data-os=mac] #titlebar{pad
 .narrow #collapse{transform:scaleX(-1)}
 .narrow .chan:not(.off) .avatar{box-shadow:0 0 0 2px var(--live)}
 
+/* A star on rows and cards: always there on favorites, otherwise while you point at them */
+.fav{display:none;place-items:center;width:26px;height:26px;border-radius:50%;color:var(--soft);flex:none}.fav svg{width:16px;height:16px}
+:is(.chan,.card):hover .fav,.fav.on{display:grid}.fav.on,.star.on{color:#ffc53d}.fav:hover{background:var(--on)}
+.chan .fav{margin:-3px -6px -3px 0}.narrow .chan .fav{display:none}
+.card .fav{position:absolute;right:8px;top:8px;width:32px;height:32px;background:rgba(18,12,24,.74);color:#fff}.card .fav.on{color:#ffc53d}
+html[data-design=daylight] :is(.chan .fav.on,.star.on){color:#b87400}
+
 /* top bar */
 #topbar{position:fixed;z-index:25;top:calc(var(--bar) + 6px);left:calc(var(--side) + 34px);right:18px;display:flex;align-items:center;justify-content:space-between;gap:16px;pointer-events:none}
 #topbar>*{pointer-events:auto}
@@ -234,6 +241,7 @@ section.block>h2{margin-bottom:14px}
 .msg{padding:3px 4px;overflow-wrap:anywhere;border-radius:calc(8px*var(--k))}
 .msg b{font-weight:700;color:var(--c)}
 .msg img{height:1.95em;vertical-align:middle;margin:-.35em 0}
+.stack{position:relative;display:inline-block}.stack img+img{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);margin:0}
 .msg time{color:var(--faint);font-size:.82em;margin-right:6px;font-variant-numeric:tabular-nums}
 .msg.gone{opacity:.42;text-decoration:line-through}
 .msg.event{background:color-mix(in srgb,var(--accent) 20%,transparent);padding:8px 10px;margin:5px 0;border-radius:calc(12px*var(--k))}
@@ -283,6 +291,16 @@ input[type=range]::-webkit-slider-thumb{appearance:none;width:22px;height:14px;b
 .full #player{border-radius:0}
 .full #chat{top:12px;bottom:12px;right:12px}
 #fs-exit{display:none}.full #fs-exit{display:grid}
+
+/* Floating player: the whole window is only this. The edge around the video is for resizing, which can't lie on it. */
+.float :is(#titlebar,#sidebar,#topbar,#dock,#info,#view,#chat,#chat-open){display:none!important}
+.float #player{border:0!important;border-radius:0;box-shadow:none!important;padding:0 5px 5px;background:var(--raised)}
+.float .mini-bar{display:flex;margin:0 -5px;padding-left:14px;cursor:default}
+.mini-bar .btn{height:28px;padding:0 12px;font-size:13px;min-width:0;max-width:170px;display:block;overflow:hidden;text-overflow:ellipsis}
+#mini-play,#mini-mute{display:none}.float :is(#mini-play,#mini-mute){display:grid}
+.float #edges [data-dir=s]{height:5px}.float #edges :is([data-dir=e],[data-dir=w]){width:5px}.float #edges :is([data-dir=ne],[data-dir=nw],[data-dir=se],[data-dir=sw]){width:5px;height:5px}
+html[data-os=mac] .float .mini-bar{padding-left:84px}
+.float #toast{max-width:calc(100vw - 20px)}
 
 /* settings */
 .set{display:grid;grid-template-columns:190px minmax(0,680px);gap:34px;align-items:start}
